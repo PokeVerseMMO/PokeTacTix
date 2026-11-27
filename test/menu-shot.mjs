@@ -1,6 +1,6 @@
 import { chromium } from "/opt/npm-tools/node_modules/playwright/index.mjs";
 const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"] });
-const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = []; p.on("pageerror", (e) => errs.push(String(e))); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+const p = await b.newPage({ viewport: { width: 1920, height: 990 } }); const errs = []; p.on("pageerror", (e) => errs.push(String(e))); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
 await p.goto("http://localhost:8097/"); await p.waitForSelector(".cmd", { state: "attached" }); await p.waitForTimeout(3000);
 await p.screenshot({ path: "shots/menu2.png" });
 await p.click("#heroPlate"); await p.waitForTimeout(500); await p.screenshot({ path: "shots/menu2-picker.png" }); await p.click("#cmdPickerClose");
