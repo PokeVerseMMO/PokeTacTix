@@ -196,6 +196,7 @@ function onMessage(m) {
     count.textContent = `${m.players.length} / 8 players`;
     $("lobbyList").replaceChildren(...entries, count);
   } else if (m.t === "state") {
+    if (!$("over").classList.contains("hidden")) return; // the game-over screen stays up; late snapshots must not bring the board back
     if ($("match").classList.contains("hidden")) { show("match"); }
     const now = performance.now();
     const phaseChanged = !state || state.phase !== m.phase;
