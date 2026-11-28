@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=9"><link rel="stylesheet" href="interface.css?v=14"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=10"><link rel="stylesheet" href="interface.css?v=15"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -82,7 +82,58 @@
       <p id="synEmpty">Deploy Pokémon to activate bonuses.</p>
     </section>
     <div id="emoteBubble" class="hidden"></div>
-    <section id="synDetail" class="hidden" aria-labelledby="synDetailTitle"></section><div id="pickPanel" class="hidden"></div><div id="blessPanel" class="hidden"></div><div id="supplyPanel" class="hidden"></div>
+    <section id="synDetail" class="hidden" aria-labelledby="synDetailTitle"></section><div id="pickPanel" class="hidden"></div><div id="blessPanel" class="hidden"></div>
+    <section id="supplyPanel" class="hidden" aria-labelledby="vaultHeading">
+      <div class="vault-shell">
+        <header class="vault-head">
+          <div>
+            <h2 id="vaultHeading"></h2>
+            <p>Lowest HP picks first · one reward per trainer</p>
+          </div>
+          <div class="vault-turn">
+            <span class="vault-avatar" aria-hidden="true"></span>
+            <div><strong data-vault-turn></strong><small data-vault-turn-info></small></div>
+          </div>
+        </header>
+        <div class="vault-workspace">
+          <div class="vault-main">
+            <section class="vault-feature" aria-labelledby="vaultRewardName">
+              <div class="vault-art" aria-hidden="true"><img class="vault-illustration" alt="" hidden><img class="vault-identity" alt="" hidden></div>
+              <div class="vault-detail">
+                <span data-vault-kind></span>
+                <h3 id="vaultRewardName"></h3>
+                <p data-vault-effect></p>
+                <div class="vault-feature-owner" hidden><span class="vault-avatar" aria-hidden="true"></span><span data-vault-owner></span></div>
+              </div>
+            </section>
+            <div class="vault-cards" role="group" aria-label="Supply rewards"></div>
+          </div>
+          <aside class="vault-rail" aria-labelledby="vaultOrder">
+            <h3 id="vaultOrder">Pick order</h3>
+            <ol></ol>
+          </aside>
+        </div>
+        <footer class="vault-footer">
+          <p data-vault-feedback role="status"></p>
+          <span data-vault-left></span>
+          <button type="button" data-vault-claim disabled>Claim reward</button>
+        </footer>
+      </div>
+      <div class="vault-flights" aria-hidden="true"></div>
+      <template class="vault-card-template">
+        <button type="button" class="vault-card" aria-pressed="false">
+          <span class="vault-art" aria-hidden="true"><img class="vault-illustration" alt="" hidden><img class="vault-identity" alt="" hidden></span>
+          <strong></strong><small class="vault-card-status"></small>
+        </button>
+      </template>
+      <template class="vault-row-template">
+        <li class="vault-row">
+          <span class="vault-avatar" aria-hidden="true"></span>
+          <div class="vault-row-copy"><strong></strong><small></small></div>
+          <span class="vault-row-reward" aria-hidden="true"><img alt="" hidden></span>
+        </li>
+      </template>
+    </section>
     <div id="cardPanel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="cardDrawTitle" aria-describedby="cardDrawHelp">
       <div class="draw-table">
         <header>
@@ -356,6 +407,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=17"></script>
+<script type="module" src="client.js?v=18"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

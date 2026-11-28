@@ -7,12 +7,16 @@ const { startServer } = await import("../server/server.ts");
 function client(port: number, join: object) {
   const ws = new WebSocket(`ws://localhost:${port}`);
   const log: any[] = [];
-  const api = { ws, log, state: null as any, over: null as any, combats: 0, send: (m: object) => ws.send(JSON.stringify(m)) };
+  const drafts: { order: number[]; claimed: number[] }[] = [];
+  const api = { ws, log, drafts, state: null as any, over: null as any, combats: 0, send: (m: object) => ws.send(JSON.stringify(m)) };
   ws.on("open", () => api.send({ t: "join", ...join }));
   ws.on("message", (raw) => {
     const m = JSON.parse(String(raw)); log.push(m.t);
     if (m.t === "state") {
       api.state = m;
+      if (m.phase === "Supply" && m.supply?.turn === null) {
+        drafts.push({ order: m.supply.order, claimed: m.supply.entries.map((entry: { by: number }) => entry.by) });
+      }
       const s = m.you;
       if (m.phase === "Preparation" && !s.eliminated) {
         // greedy human: buy everything affordable, field units, ready up
@@ -36,6 +40,8 @@ test("solo match vs 7 bots runs to a finish", async () => {
   const c = client(srv.port, { mode: "solo", name: "Tester", commander: "Blue", difficulty: "Beginner" });
   assert.ok(await until(() => c.over !== null, 90000), "match did not finish; log tail " + c.log.slice(-5));
   assert.ok(c.combats >= 3, "expected combats, got " + c.combats);
+  assert.ok(c.drafts.length > 0, "the server publishes a completed supply draft before preparation");
+  for (const draft of c.drafts) assert.deepEqual([...draft.claimed].sort(), [...draft.order].sort());
   assert.ok(c.over.standings.length === 8);
   assert.ok(c.over.placement >= 1 && c.over.placement <= 8);
   console.log("placement", c.over.placement, "rounds", c.state?.round, "combats", c.combats);

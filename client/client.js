@@ -14,6 +14,7 @@ import { createUnitInspector } from "./unit-inspector.js";
 import { createRivalRail } from "./rival-rail.js";
 import { createAceSpotlight } from "./ace-spotlight.js";
 import { createCommandMedallion } from "./command-medallion.js";
+import { createSpotlightVault } from "./spotlight-vault.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
@@ -48,6 +49,7 @@ const show = (id) => {
   if (id !== "over") finalsBroadcast.clear();
   if (id !== "match") {
     cardDraw.update(null);
+    spotlightVault.clear();
     cardsOpen = false;
     commandMedallion.clear();
     shopShowcase.clear();
@@ -233,6 +235,7 @@ function onMessage(m) {
     setCommanderVisual(m.you.commander);
     refreshHud();
     cardDraw.update(m);
+    spotlightVault.update(m);
     loadoutBench.update(m);
     if (m.phase === "Combat" && combat?.done && scouting === null && !duelCue.hidden) duelBanners.update(duelMatchup(combat.m));
     if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase"); }
@@ -270,6 +273,13 @@ const sendIfConnected = (action) => {
   return true;
 };
 const cardDraw = createCardDraw($("cardPanel"), sendIfConnected);
+const spotlightVault = createSpotlightVault($("supplyPanel"), {
+  art: artPath,
+  unit: defOf,
+  avatar: trainerAvatar,
+  send: sendIfConnected,
+  canFocus: () => $("settingsPanel").classList.contains("hidden"),
+});
 let cardsOpen = false;
 const commandMedallion = createCommandMedallion($("commandMedallion"), $("commandTarget"), {
   definition: (id) => DATA.rules.commanders.find((trainer) => trainer.id === id),
@@ -313,7 +323,7 @@ $("xp").onclick = () => send({ a: "xp" });
 $("lock").onclick = () => send({ a: "lock" });
 $("ready").onclick = () => send({ a: "ready" });
 addEventListener("keydown", (e) => {
-  if ($("match").classList.contains("hidden") || cardDraw.active || e.target.tagName === "INPUT" ||
+  if ($("match").classList.contains("hidden") || cardDraw.active || state?.phase === "Supply" || e.target.tagName === "INPUT" ||
       !$("settingsPanel").classList.contains("hidden")) return;
   if (scouting !== null) {
     if (e.key === "Escape") setScouting(null, true);
@@ -625,7 +635,7 @@ function buildList(now, cv) {
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
 const KEYMAP = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowUp: "u", w: "u", W: "u", ArrowDown: "d", s: "d", S: "d" };
 addEventListener("keydown", (e) => {
-  if (typing(e) || !state || cardDraw.active || $("match").classList.contains("hidden")) return;
+  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active || $("match").classList.contains("hidden")) return;
   if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
@@ -683,9 +693,12 @@ function syncPhaseClock(message, now, phaseChanged) {
 
 function renderPhaseClock(now) {
   const replay = state.phase === "Combat" ? viewCombat() : null;
-  const source = timerBase || replay;
+  const supplyDone = state.phase === "Supply" && state.supply?.turn === null;
+  const source = supplyDone ? null : timerBase || replay;
   let left = 0, duration = 1, display = "…";
-  if (timerBase) {
+  if (supplyDone) {
+    display = "✓";
+  } else if (timerBase) {
     duration = timerBase.duration;
     left = Math.max(0, timerBase.remaining - (now - timerBase.at) * timerBase.rate / 1000);
     display = String(Math.ceil(left));
@@ -742,7 +755,7 @@ function loop(now) {
     commander: commandMedallion.grid,
   });
   scene.frame();
-  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderSupply(); renderCardStack(); }
+  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
     $("sellZone").classList.toggle("hidden", !dragging);
@@ -982,21 +995,6 @@ function renderBless() {
     el.innerHTML = `<div class="cap">${d ? nameOf(u) : "Pokémon"}'s Blessing</div><div class="sub">Choose a synergy to gain +1 count${q.left > 1 ? ` · ${q.left - 1} more blessing(s) waiting` : ""}</div>` + (q.options || []).map((t, i) => `<div class="opt" data-t="${t}"><div class="ic">${emb(t)}</div><div><b>${t}${own.includes(t) ? " (original type)" : ""}</b><span>${i < own.length ? "One of its own types counts one extra time." : "Random extra synergy."} ${DATA.rules.traitDescriptions[t] || ""}</span></div></div>`).join("");
     for (const b of el.querySelectorAll(".opt")) b.onclick = () => send({ a: "blesspick", type: b.dataset.t });
   }
-}
-function renderSupply() {
-  const el = $("supplyPanel"), S = state && state.phase === "Supply" ? state.supply : null;
-  document.body.classList.toggle("supplying", !!S);
-  if (!S) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
-  const mine = S.turn === state.seat, who = (seat) => state.players.find((p) => p.seat === seat);
-  const sig = JSON.stringify([S.entries.map((e) => e.by), S.turn, state.seat]); if (el._sig === sig) { return; } el._sig = sig; el.classList.remove("hidden");
-  const stageName = ["", "I", "II", "III", "IV"][Math.min(S.stage, 4)] || S.stage;
-  const card = (e) => { const taker = e.by !== null ? who(e.by) : null, c = RARITY_COLORS[e.rarity] || (e.kind === "bless" ? "#ff9de2" : e.kind === "unit" ? "#7be0a0" : "#e9c46a");
-    const pic = e.kind === "unit" ? `<div class="ic big" style="background-image:url(${portraitOf(e.unitId)})"></div>` : e.icon ? `<div class="ic"><img src="${e.icon}" alt=""></div>` : `<div class="ic"></div>`;
-    return `<div class="sc2${taker ? " taken" : mine ? " can" : ""}" data-id="${e.id}" style="--rc:${c}">${pic}<b>${e.label}</b><span>${e.text}</span>${taker ? `<div class="by"><i style="background-image:${trainerAvatar(taker.commander)}"></i>${taker.name}</div>` : ""}</div>`; };
-  el.innerHTML = `<div class="hd"><b>Stage ${stageName} Supply</b><span>${mine ? "Your turn — choose one reward!" : `Waiting for ${who(S.turn)?.name || "…"}`}</span></div>`
-    + `<div class="order">${S.order.map((seat) => { const p = who(seat), done = S.entries.some((e) => e.by === seat); return `<i class="${seat === S.turn ? "cur" : ""}${done ? " done" : ""}${seat === state.seat ? " me" : ""}" title="${p?.name} · ${p?.hp} HP" style="background-image:${trainerAvatar(p?.commander)}"></i>`; }).join("")}</div>`
-    + `<div class="cards">${S.entries.map(card).join("")}</div><div class="foot">Lowest HP chooses first · one reward each</div>`;
-  if (mine) for (const c of el.querySelectorAll(".sc2.can")) c.onclick = () => send({ a: "supplypick", id: Number(c.dataset.id) });
 }
 function renderCardStack() {
   const st = $("cardStack"), det = $("cardDetails"), taken = state ? state.you.cardsTaken || [] : [];

@@ -11,6 +11,7 @@ import {
 export interface Conn { send(msg: unknown): void; close(): void }
 const PREP_SECONDS = Number(process.env.PREP_SECONDS ?? 30);
 const SUPPLY_TURN_SECONDS = Number(process.env.SUPPLY_TURN_SECONDS ?? 12);
+const SUPPLY_REVEAL_MS = 1150;
 const COMBAT_PAD_MS = Number(process.env.COMBAT_PAD_MS ?? 3000);
 const ROMAN = ["", "I", "II", "III", "IV", "V"];
 // base commander damage for losing a round (stage table from Config.Damage.table; later stages keep the last row)
@@ -119,7 +120,10 @@ export class Room {
       this.timer = setTimeout(() => { const q = m.players[S.order[S.idx]]; this.supplyTake(q, botChoice(S.entries)); S.idx++; this.supplyTurn(); }, (SUPPLY_TURN_SECONDS * 1000) / SPEED);
       return;
     }
-    this.supply = null; this.beginPrep();
+    // Give clients the final claim before opening the next preparation phase.
+    S.endsAt = 0;
+    this.pushAll();
+    this.timer = setTimeout(() => { this.supply = null; this.beginPrep(); }, SUPPLY_REVEAL_MS / SPEED);
   }
   supplyTake(p: Player, e: SupplyEntry | undefined) {
     if (!e) return; e.by = p.seat; claim(this.match, p, e);
