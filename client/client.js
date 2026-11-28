@@ -11,13 +11,14 @@ import { createFinalsBroadcast } from "./finals-broadcast.js";
 import { createLoadoutBench } from "./loadout-bench.js";
 import { createUnitInspector } from "./unit-inspector.js";
 import { createRivalRail } from "./rival-rail.js";
+import { createAceSpotlight } from "./ace-spotlight.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
 const finalsBroadcast = createFinalsBroadcast($("over"));
 const COMBAT_LEAD_IN = .9;
 const qs = new URLSearchParams(location.search);
-let avatars = new Map(), lastViewed = null, lastAvatarSent = 0, walkKeys = { l: 0, r: 0, u: 0, d: 0, jump: false }, joy = { ix: 0, iz: 0 }, scouting = null, lastCombat = null, dmgMode = "dealt";
+let avatars = new Map(), lastViewed = null, lastAvatarSent = 0, walkKeys = { l: 0, r: 0, u: 0, d: 0, jump: false }, joy = { ix: 0, iz: 0 }, scouting = null, lastCombat = null;
 let DATA = null, ws = null, state = null, combat = null, spec = null, watchKey = "", scene = null, lastMode = "solo";
 let timerBase = null, selUid = null, drag = null, ptr = { x: 0, y: 0 }, hoverTip = null, phaseAt = 0, lastRound = -1, previousGold = null;
 let nextCombatHover = 0;
@@ -52,6 +53,12 @@ const show = (id) => {
     tool.setAttribute("aria-expanded", "false");
     $("bagPanel").classList.add("hidden");
     loadoutBench.clear();
+    const damageTool = document.querySelector('[data-tool="damage"]');
+    damageTool.classList.remove("on");
+    damageTool.setAttribute("aria-expanded", "false");
+    $("dmgPanel").classList.add("hidden");
+    lastCombat = combat = null;
+    aceSpotlight.clear();
     selUid = hoverTip = null;
     unitInspector.show(null);
     unitInspector.hideTip();
@@ -285,7 +292,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "r" || e.key === "R") send({ a: "reroll" }); // D is for walking (WASD)
   if (e.key === "f" || e.key === "F") send({ a: "xp" });
   if (e.key === "l" || e.key === "L") send({ a: "lock" });
-  if (e.key === "Enter" && !e.target.closest?.("button, select, #inspector")) send({ a: "ready" });
+  if (e.key === "Enter" && !e.target.closest?.("button, select, #inspector, #dmgPanel")) send({ a: "ready" });
   if (e.key === "Escape" && cmdTarget) { cmdTarget = null; refreshCmd(); return; }
   if (e.key === "Escape" && e.target.closest?.("#inspector")) { closeInspector(); return; }
   if (e.key === "Escape" && synOpen) {
@@ -364,6 +371,15 @@ function trainerAvatar(commander) {
 const rivalRail = createRivalRail($("standings2"), $("scoutBar"), $("scoutAnnouncement"), {
   avatar: trainerAvatar,
   scout: setScouting,
+});
+const aceSpotlight = createAceSpotlight($("dmgPanel"), {
+  nameOf: (unit) => unit.formArt ? prettyName(unit.formArt) : nameOf(unit),
+  portraitOf: (unit) => (unit.formArt && artPath("portraits", unit.formArt)) || portraitOf(unit.id, unit),
+  close() {
+    const tool = document.querySelector('[data-tool="damage"]');
+    if (tool.classList.contains("on")) tool.click();
+    tool.focus();
+  },
 });
 function traitInfo(counts) {
   const rows = [];
@@ -581,7 +597,7 @@ addEventListener("keydown", (e) => {
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
   if (e.key === " " || e.code === "Space") {
-    if (e.target.closest?.('#shop button, #standings2 button, #scoutBar button, #scoutPanel summary, #inspector, #synergies button, #synDetail button, [data-tool="synergies"]')) return;
+    if (e.target.closest?.('#shop button, #standings2 button, #scoutBar button, #scoutPanel summary, #inspector, #dmgPanel, #synergies button, #synDetail button, [data-tool="synergies"], [data-tool="damage"]')) return;
     walkKeys.jump = true;
     e.preventDefault();
   }
@@ -1047,16 +1063,9 @@ function renderScoutTeam(player) {
   panel.querySelector(".rival-scout-team").innerHTML = `<div class="sys">${symbols || '<span class="none">No synergies</span>'}</div><h3>Deployed (${deployed.length})</h3>${units(deployed)}<h3>Bench (${bench.length})</h3>${units(bench)}`;
 }
 function renderDmg() {
-  const el = $("dmgPanel"); if (el.classList.contains("hidden") || !DATA) return;
-  const c = combat || lastCombat, side = c ? (c.m.you ?? 0) : 0;
-  const rows = c ? Object.values(c.units).filter((u) => u.side === side).map((u) => ({ u, v: Math.round(c.stats[u.uid]?.[dmgMode] || 0) })).sort((a, b) => b.v - a.v) : [];
-  const sig = dmgMode + "|" + rows.map((r) => r.u.uid + ":" + r.v).join(",");
-  if (el._sig === sig) return; el._sig = sig;
-  const max = Math.max(1, ...rows.map((r) => r.v)), titles = { dealt: "Ally DMG Dealt", taken: "Ally DMG Taken", heal: "Ally Healing" };
-  el.dataset.m = dmgMode;
-  el.innerHTML = `<h4>${titles[dmgMode]}</h4>` + (rows.length ? rows.map((r) => { const d = defOf(r.u.id); return `<div class="row"><img src="${portraitOf(r.u.id, r.u)}" alt=""><div class="col"><div class="nm" style="color:${r.u.stars > 1 ? "#7be0a0" : "#fff"}">${nameOf(r.u)}</div><div class="bar"><i style="width:${(r.v / max) * 100}%"></i></div></div><div class="val">${r.v}</div></div>`; }).join("") : `<div class="none">Fight a round to see damage numbers.</div>`)
-    + `<div class="tabs">${[["dealt", "⚔"], ["taken", "🛡"], ["heal", "✚"]].map(([m, g]) => `<button data-m="${m}" class="${m === dmgMode ? "on" : ""}" title="${titles[m]}">${g}</button>`).join("")}</div>`;
-  for (const b of el.querySelectorAll(".tabs button")) b.onclick = () => { dmgMode = b.dataset.m; el._sig = null; renderDmg(); };
+  if ($("dmgPanel").classList.contains("hidden") || scouting !== null) return;
+  const battle = combat || lastCombat;
+  aceSpotlight.update(battle, state?.phase === "Combat" && Boolean(battle && !battle.done));
 }
 // ---- left toolbar ----
 { const tool = (n) => document.querySelector(`[data-tool="${n}"]`), toggle = (n, el, off) => { const on = tool(n).classList.toggle("on"); el.classList.toggle(off, !on); };
@@ -1072,7 +1081,8 @@ function renderDmg() {
         if (!on) closeSynDetail();
       }
     }
-    if (n === "damage") { $("dmgPanel")._sig = null; renderDmg(); }
+    tool("damage").setAttribute("aria-expanded", String(tool("damage").classList.contains("on")));
+    if (n === "damage") renderDmg();
     const equipmentOpen = tool("equipment").classList.contains("on");
     tool("equipment").setAttribute("aria-expanded", String(equipmentOpen));
     loadoutBench.setOpen(equipmentOpen, selUid);

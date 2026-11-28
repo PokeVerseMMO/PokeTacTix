@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="interface.css?v=12"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=8"><link rel="stylesheet" href="interface.css?v=13"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -69,7 +69,7 @@
     </div>
     <div id="toolbar">
       <button data-tool="synergies" class="tb-btn on" title="Synergies" aria-controls="synergies" aria-expanded="true"><img src="art/ui/toolbar/synergies.png" alt="Synergies"></button>
-      <button data-tool="damage" class="tb-btn" title="Damage"><img src="art/ui/toolbar/damage.png" alt="Damage"></button>
+      <button data-tool="damage" class="tb-btn" title="Combat stats" aria-controls="dmgPanel" aria-expanded="false"><img src="art/ui/toolbar/damage.png" alt="Damage"></button>
       <button data-tool="equipment" class="tb-btn" title="Equipment" aria-controls="bagPanel" aria-expanded="false"><img src="art/ui/toolbar/equipment.png" alt="Equipment"></button>
       <button data-tool="emotes" class="tb-btn" title="Emotes"><img src="art/ui/toolbar/emotes.png" alt="Emotes"></button>
       <button data-tool="statistics" class="tb-btn on" title="Standings" aria-controls="standings2" aria-expanded="true"><img src="art/ui/toolbar/statistics.png" alt="Standings"></button>
@@ -118,7 +118,32 @@
         <div class="rival-scout-team"></div>
       </details>
     </section>
-    <div id="dmgPanel" class="lpanel hidden"></div>
+    <section id="dmgPanel" class="ace-spotlight hidden" aria-labelledby="aceHeading">
+      <header class="ace-head">
+        <div><p data-ace-context></p><h2 id="aceHeading">Combat stats</h2></div>
+        <span class="ace-round" data-ace-round hidden></span>
+      </header>
+      <div class="ace-tabs" role="tablist" aria-label="Combat metric">
+        <button id="aceDealt" type="button" role="tab" data-ace-mode="dealt" aria-controls="aceMetric" aria-selected="true"><img src="art/ui/icons/attack.png" alt="">Damage dealt</button>
+        <button id="aceTaken" type="button" role="tab" data-ace-mode="taken" aria-controls="aceMetric" aria-selected="false" tabindex="-1"><img src="art/ui/icons/defense.png" alt="">Damage taken</button>
+        <button id="aceHeal" type="button" role="tab" data-ace-mode="heal" aria-controls="aceMetric" aria-selected="false" tabindex="-1"><img src="art/ui/icons/health.png" alt="">Healing</button>
+      </div>
+      <div id="aceMetric" class="ace-body" role="tabpanel" aria-labelledby="aceDealt" tabindex="0">
+        <div class="ace-leader" hidden>
+          <div class="ace-art"><img alt="" draggable="false" data-ace-portrait></div>
+          <div class="ace-leader-copy">
+            <p class="ace-kicker" data-ace-lead></p>
+            <h3 data-ace-name></h3><span class="ace-stars" data-ace-stars></span>
+          </div>
+          <div class="ace-leader-score"><strong data-ace-value></strong><span data-ace-share></span></div>
+          <span class="ace-track" aria-hidden="true"><i></i></span>
+        </div>
+        <p class="ace-empty" data-ace-empty></p>
+        <ol class="ace-list" aria-label="Ranked ally Pokémon"></ol>
+      </div>
+      <footer class="ace-footer" hidden><span data-ace-total-label></span><strong data-ace-total></strong></footer>
+      <p class="ace-sr" role="status"></p>
+    </section>
     <section id="bagPanel" class="loadout hidden" aria-labelledby="loadoutTitle">
       <header class="loadout-header">
         <div><p data-loadout-phase></p><h2 id="loadoutTitle">Equipment</h2></div>
@@ -299,6 +324,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=15"></script>
+<script type="module" src="client.js?v=16"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>
