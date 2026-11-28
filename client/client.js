@@ -10,6 +10,7 @@ import { createDuelBanners } from "./duel-banners.js";
 import { createFinalsBroadcast } from "./finals-broadcast.js";
 import { createLoadoutBench } from "./loadout-bench.js";
 import { createUnitInspector } from "./unit-inspector.js";
+import { createRivalRail } from "./rival-rail.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
@@ -18,7 +19,7 @@ const COMBAT_LEAD_IN = .9;
 const qs = new URLSearchParams(location.search);
 let avatars = new Map(), lastViewed = null, lastAvatarSent = 0, walkKeys = { l: 0, r: 0, u: 0, d: 0, jump: false }, joy = { ix: 0, iz: 0 }, scouting = null, lastCombat = null, dmgMode = "dealt";
 let DATA = null, ws = null, state = null, combat = null, spec = null, watchKey = "", scene = null, lastMode = "solo";
-let timerBase = null, selUid = null, drag = null, ptr = { x: 0, y: 0 }, hoverTip = null, phaseAt = 0, lastRound = -1, prev = { gold: null, hp: {} };
+let timerBase = null, selUid = null, drag = null, ptr = { x: 0, y: 0 }, hoverTip = null, phaseAt = 0, lastRound = -1, previousGold = null;
 let nextCombatHover = 0;
 const TIER_COLORS = ["#9aa3b8", "#59c27a", "#4aa3ff", "#b36bff", "#ffb23e"];
 const RARITY_COLORS = { Rare: "#4aa3ff", Epic: "#b36bff", Legendary: "#ffb23e" };
@@ -54,6 +55,11 @@ const show = (id) => {
     selUid = hoverTip = null;
     unitInspector.show(null);
     unitInspector.hideTip();
+    scouting = spec = lastViewed = homePose = null;
+    watchKey = "";
+    document.body.classList.remove("scouting");
+    $("scoutPanel").classList.add("hidden");
+    rivalRail.clear();
   }
   if (id === "menu") Audio2.music("title");
   else setCommanderPicker(false);
@@ -222,7 +228,8 @@ function onMessage(m) {
   } else if (m.t === "avatars") {
     avatars = new Map(m.list.map((a) => [a.seat, a]));
   } else if (m.t === "combat") {
-    if (m.spectate !== undefined) spec = makeCombat(m, m.spectate); else startCombat(m);
+    if (m.spectate === undefined) startCombat(m);
+    else if (m.spectate === scouting && m.round === state?.round && state.phase === "Combat") spec = makeCombat(m, m.spectate);
   } else if (m.t === "over") {
     show("over");
     finalsBroadcast.show(m);
@@ -271,12 +278,15 @@ $("lock").onclick = () => send({ a: "lock" });
 $("ready").onclick = () => send({ a: "ready" });
 addEventListener("keydown", (e) => {
   if ($("match").classList.contains("hidden") || cardDraw.active || e.target.tagName === "INPUT") return;
+  if (scouting !== null) {
+    if (e.key === "Escape") setScouting(null, true);
+    return;
+  }
   if (e.key === "r" || e.key === "R") send({ a: "reroll" }); // D is for walking (WASD)
   if (e.key === "f" || e.key === "F") send({ a: "xp" });
   if (e.key === "l" || e.key === "L") send({ a: "lock" });
   if (e.key === "Enter" && !e.target.closest?.("button, select, #inspector")) send({ a: "ready" });
   if (e.key === "Escape" && cmdTarget) { cmdTarget = null; refreshCmd(); return; }
-  if (e.key === "Escape" && scouting !== null) { scouting = null; refreshHud(); return; }
   if (e.key === "Escape" && e.target.closest?.("#inspector")) { closeInspector(); return; }
   if (e.key === "Escape" && synOpen) {
     const detail = $("synDetail");
@@ -351,6 +361,10 @@ function trainerAvatar(commander) {
   const url = id && artPath("trainers", `${id}_head`);
   return url ? `url(${encodeURI(url)})` : "none";
 }
+const rivalRail = createRivalRail($("standings2"), $("scoutBar"), $("scoutAnnouncement"), {
+  avatar: trainerAvatar,
+  scout: setScouting,
+});
 function traitInfo(counts) {
   const rows = [];
   for (const [k, n] of Object.entries(counts)) {
@@ -367,8 +381,8 @@ function refreshHud() {
   $("phase").textContent = state.phase;
   $("level").textContent = y.level; $("fielded").textContent = `${y.units.filter((u) => u.col !== null).length}/${y.level}`;
   $("xpbar").style.width = y.level >= DATA.rules.maxLevel ? "100%" : `${(y.xp / Math.max(1, y.xpNeed)) * 100}%`;
-  if (prev.gold !== null && prev.gold !== y.gold) { const g = $("goldChip"); g.classList.remove("pop"); void g.offsetWidth; g.classList.add("pop"); }
-  prev.gold = y.gold; $("gold").textContent = y.gold;
+  if (previousGold !== null && previousGold !== y.gold) { const g = $("goldChip"); g.classList.remove("pop"); void g.offsetWidth; g.classList.add("pop"); }
+  previousGold = y.gold; $("gold").textContent = y.gold;
   $("rerollCost").textContent = y.rerollCost; $("reroll").disabled = !live || y.shopLocked;
   $("xp").disabled = !live || y.level >= DATA.rules.maxLevel;
   $("lock").querySelector("span").innerHTML = y.shopLocked ? "&#128274;" : "&#128275;"; $("lock").classList.toggle("sel", y.shopLocked);
@@ -379,24 +393,7 @@ function refreshHud() {
   $("ready").classList.toggle("sel", !!y.ready);
   shopShowcase.update(state);
   renderSynergyGrid(y.traits || {});
-  // standings
-  const st = $("standingRows"); st.innerHTML = "";
-  const order = [...state.players].sort((a, b) => (a.eliminated - b.eliminated) || b.hp - a.hp || a.seat - b.seat); // highest HP first, you included
-  for (const p of order) {
-    const el = document.createElement("div"), pct = Math.max(0, Math.min(100, (p.hp / (DATA.rules.startHealth || 100)) * 100));
-    el.className = "pl" + (p.seat === state.seat ? " me" : "") + (p.eliminated ? " dead" : "");
-    el.innerHTML = `<span class="av" aria-hidden="true"></span><span class="nm"></span><span class="hp">${Math.max(0, p.hp)}${p.shield ? `<small class="shd" title="Commander shield">🛡${p.shield}</small>` : ""}</span><div class="bar"><i style="width:${pct}%"></i></div>`;
-    el.querySelector(".nm").textContent = p.name;
-    const badge = el.querySelector(".av"), portrait = trainerAvatar(p.commander);
-    badge.title = p.commander || "";
-    if (portrait === "none") badge.textContent = (p.commander || p.name || "?").trim().slice(0, 2).toUpperCase();
-    else badge.style.backgroundImage = portrait;
-    if (p.seat !== state.seat && !p.eliminated) { el.classList.add("scoutable"); el.title = "Click to scout this board"; el.onclick = () => { scouting = scouting === p.seat ? null : p.seat; selUid = null; renderInspector(); refreshHud(); }; }
-    if (scouting === p.seat) el.classList.add("scouted");
-    if (prev.hp[p.seat] !== undefined && p.hp < prev.hp[p.seat]) { el.classList.add("hit"); }
-    prev.hp[p.seat] = p.hp;
-    st.appendChild(el);
-  }
+  syncScoutView();
   { const c = $("xpCost"); if (c) { c.textContent = DATA.rules.xpBuyGold ?? 1; $("xp").title = `Buy ${DATA.rules.xpBuyAmount ?? 1} XP (F)`; } }
   renderInspector();
   if (synOpen) renderSynDetail();
@@ -426,11 +423,14 @@ function renderInspector() {
   });
   if (!def) return;
   const box = $("inspector"), visual = scene?.units.get("u" + unit.uid);
-  const pos = visual ? scene.screenOf(visual.worldPos(0.8)) : null;
-  const dockLeft = pos && pos.x > innerWidth - (box.offsetWidth + 68) * stageScale && $("bagPanel").classList.contains("hidden");
+  const pos = scene && unit.col !== null ? scene.cellScreen({ col: unit.col, row: unit.row }) : visual ? scene.screenOf(visual.worldPos(0.8)) : null;
+  const rail = $("standings2");
+  const railWidth = rail.classList.contains("hidden") ? 0 : rail.offsetWidth + 8;
+  const leftThreshold = railWidth ? (78 + box.offsetWidth + 8) * stageScale : innerWidth - (box.offsetWidth + 68) * stageScale;
+  const dockLeft = pos && pos.x > leftThreshold && $("bagPanel").classList.contains("hidden");
   box.classList.toggle("dockL", Boolean(dockLeft));
   if (dockLeft) {
-    const sidePanel = !$("synergies").classList.contains("off") ? $("synergies") : !$("dmgPanel").classList.contains("hidden") ? $("dmgPanel") : null;
+    const sidePanel = railWidth ? null : !$("synergies").classList.contains("off") ? $("synergies") : !$("dmgPanel").classList.contains("hidden") ? $("dmgPanel") : null;
     box.style.setProperty("--dossier-dock", (sidePanel ? sidePanel.offsetLeft + sidePanel.offsetWidth + 12 : 78) + "px");
   }
 }
@@ -539,7 +539,6 @@ function buildList(now, cv) {
     return MENU_SHOW.map(([id, col, row]) => { const d = defOf(id); return { key: "m" + id, id, def: d, fcolor: fRGB(d.faction), stars: 1 + (col % 3), cell: { col, row }, hp: 1 }; });
   }
   const list = [], fresh = now - phaseAt < 450;
-  if (state.phase === "Combat" && scouting !== null && !cv) return []; // waiting for the scouted player's battle to arrive
   if (cv) {
     const c0 = cv, flip = cv.m.you === 1;
     for (const u of Object.values(cv.units)) {
@@ -582,7 +581,7 @@ addEventListener("keydown", (e) => {
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
   if (e.key === " " || e.code === "Space") {
-    if (e.target.closest?.('#shop button, #inspector, #synergies button, #synDetail button, [data-tool="synergies"]')) return;
+    if (e.target.closest?.('#shop button, #standings2 button, #scoutBar button, #scoutPanel summary, #inspector, #synergies button, #synDetail button, [data-tool="synergies"]')) return;
     walkKeys.jump = true;
     e.preventDefault();
   }
@@ -693,7 +692,7 @@ function loop(now) {
     shop: inMatch && scouting === null && !cardDraw.active ? shopShowcase.marks : null
   });
   scene.frame();
-  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderSupply(); renderCardStack(); renderCmdSkill(); renderScout(); }
+  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderSupply(); renderCardStack(); renderCmdSkill(); }
   if (inMatch) {
     renderPhaseClock(now);
     $("sellZone").classList.toggle("hidden", !dragging);
@@ -763,7 +762,7 @@ addEventListener("pointerup", (e) => {
 });
 view.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  if (!state || state.phase !== "Preparation") return;
+  if (!state || state.phase !== "Preparation" || scouting !== null) return;
   const uid = uidOfVisual(scene.pickUnit(e.clientX, e.clientY)); const u = uid != null && state.you.units.find((x) => x.uid === uid);
   if (u && u.items.length) send({ a: "unequip", uid, index: u.items.length - 1 });
 });
@@ -985,20 +984,67 @@ function renderCardStack() {
   det.classList.toggle("hidden", !cardsOpen);
   if (cardsOpen) det.innerHTML = `<div class="ttl">Details</div>` + (taken.length ? taken.map((c) => `<div class="it"><div class="gi ${c.rarity}">${c.icon ? `<img src="${c.icon}" alt="">` : ""}</div><div><b>${c.name}</b><span>${c.text}</span></div></div>`).join("") : `<div class="none">No Pokémon Cards selected yet.<br>You choose one at I-2, II-3 and III-3.</div>`);
 }
-function renderScout() {
-  const bar = $("scoutBar"), panel = $("scoutPanel");
-  if (scouting !== null && (!state || (state.phase !== "Preparation" && state.phase !== "Combat") || !state.players.find((q) => q.seat === scouting && !q.eliminated))) scouting = null;
-  if (scouting !== null && state.phase === "Combat") { const k = scouting + ":" + state.round; if (watchKey !== k) { watchKey = k; spec = null; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "watch", seat: scouting })); } } else if (!state || state.phase !== "Combat") { watchKey = ""; spec = null; }
-  document.body.classList.toggle("scouting", scouting !== null);
-  if (scouting === null) { if (!bar.classList.contains("hidden")) { bar.classList.add("hidden"); panel.classList.add("hidden"); bar._sig = ""; } return; }
-  const o = state.players.find((q) => q.seat === scouting), sig = JSON.stringify([o.board, o.hp, scouting]); if (bar._sig === sig) return; bar._sig = sig;
-  bar.classList.remove("hidden"); panel.classList.remove("hidden");
-  bar.innerHTML = `<span>🔍 Scouting <b>${o.name}</b> · ${o.hp} HP · Lv ${o.level}</span><button>Return to my board</button>`;
-  bar.querySelector("button").onclick = () => { scouting = null; refreshHud(); };
-  const dep = o.board.filter((u) => u.col !== null), ben = o.board.filter((u) => u.col === null);
-  const rows = (arr) => arr.length ? arr.map((u) => { const d = defOf(u.id); return `<div class="so"><i style="background-image:url(${portraitOf(u.id, u)})"></i><div><b>${nameOf(u)} <em>${"★".repeat(u.stars)}</em></b><span>${(d.types || [d.faction]).join(" / ")} · ${d.role}${u.blessing ? ` · ✦${u.blessing}` : ""}</span></div><div class="it">${u.items.map((k) => { const it = DATA.itemBy[k]; return it && it.icon ? `<img src="${it.icon}" title="${it.id}: ${it.text}" alt="">` : `<u title="${k}"></u>`; }).join("")}</div></div>`; }).join("") : `<div class="none">None</div>`;
-  const syn = Object.entries(o.traits || {}).filter(([k, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const th = thOf(k), tier = th.filter((t) => n >= t).length; return `<div class="sy${tier ? " on" : ""}" title="${k} ${n}/${th.join("/")}">${ROLES.includes(k) ? ric(k) : emb(k)}<b>${n}</b></div>`; }).join("");
-  panel.innerHTML = `<div class="hd">${o.name}'s team</div><div class="sys">${syn || '<span class="none">No synergies</span>'}</div><h5>Deployed (${dep.length})</h5>${rows(dep)}<h5>Bench (${ben.length})</h5>${rows(ben)}`;
+function scoutTarget(seat) {
+  if (seat === null || !state || (state.phase !== "Preparation" && state.phase !== "Combat")) return null;
+  return state.players.find((player) => player.seat === seat && player.seat !== state.seat && !player.eliminated);
+}
+
+function setScouting(seat, restoreFocus = false) {
+  if (seat === scouting || (seat !== null && (!scoutTarget(seat) || cardDraw.active ||
+      !$("settingsPanel").classList.contains("hidden") || document.body.classList.contains("modalpick")))) return;
+  const previousSeat = scouting;
+  scouting = seat;
+  selUid = hoverTip = drag = null;
+  unitInspector.hideTip();
+  refreshHud();
+  if (restoreFocus && !rivalRail.focus(previousSeat)) document.querySelector('[data-tool="statistics"]').focus();
+}
+
+function syncScoutView() {
+  const target = scoutTarget(scouting);
+  if (!target) scouting = null;
+  if (target && state.phase === "Combat") {
+    const key = state.round + ":" + target.seat;
+    if (watchKey !== key && ws?.readyState === WebSocket.OPEN) {
+      spec = null;
+      watchKey = key;
+      ws.send(JSON.stringify({ t: "watch", seat: target.seat }));
+    }
+  } else {
+    watchKey = "";
+    spec = null;
+  }
+  document.body.classList.toggle("scouting", Boolean(target));
+  rivalRail.render(state, scouting, DATA.rules.startHealth || 100);
+  renderScoutTeam(target);
+}
+
+function renderScoutTeam(player) {
+  const panel = $("scoutPanel");
+  panel.classList.toggle("hidden", !player);
+  if (!player) {
+    if (panel._sig) panel.querySelector("details").open = false;
+    panel._sig = "";
+    return;
+  }
+  const signature = JSON.stringify([player.seat, player.name, player.board, player.traits]);
+  if (panel._sig === signature) return;
+  panel._sig = signature;
+  $("scoutTeamTitle").textContent = player.name + "’s team";
+  const deployed = player.board.filter((unit) => unit.col !== null);
+  const bench = player.board.filter((unit) => unit.col === null);
+  const units = (group) => group.length ? group.map((unit) => {
+    const def = defOf(unit.id);
+    const types = (def.types || [def.faction]).join(" / ");
+    const items = unit.items.map((key) => {
+      const item = DATA.itemBy[key];
+      return item?.icon ? `<img src="${item.icon}" title="${item.id}: ${item.text}" alt="">` : "";
+    }).join("");
+    return `<div class="so"><i style="background-image:url(${portraitOf(unit.id, unit)})"></i><div><b>${nameOf(unit)} <em>${"★".repeat(unit.stars)}</em></b><span>${types} · ${roleName(def.role)}${unit.blessing ? " · ✦" + unit.blessing : ""}</span></div><div class="it">${items}</div></div>`;
+  }).join("") : '<div class="none">None</div>';
+  const symbols = traitInfo(player.traits || {}).filter(({ n }) => n > 0).map(({ k, n, th, active }) =>
+    `<div class="sy${active ? " on" : ""}" title="${k} ${n}/${th.join("/")}">${ROLES.includes(k) ? ric(k) : emb(k)}<b>${n}</b></div>`).join("");
+  panel.querySelector(".rival-scout-team").innerHTML = `<div class="sys">${symbols || '<span class="none">No synergies</span>'}</div><h3>Deployed (${deployed.length})</h3>${units(deployed)}<h3>Bench (${bench.length})</h3>${units(bench)}`;
 }
 function renderDmg() {
   const el = $("dmgPanel"); if (el.classList.contains("hidden") || !DATA) return;
@@ -1030,12 +1076,20 @@ function renderDmg() {
     const equipmentOpen = tool("equipment").classList.contains("on");
     tool("equipment").setAttribute("aria-expanded", String(equipmentOpen));
     loadoutBench.setOpen(equipmentOpen, selUid);
-    if (selUid !== null) renderInspector();
+    if (selUid !== null) {
+      const leftDossier = $("inspector").classList.contains("dockL") && !$("standings2").classList.contains("hidden");
+      if (leftDossier && n !== "equipment" && tool(n).classList.contains("on")) closeInspector();
+      else renderInspector();
+    }
   };
   $("cardStack").onclick = () => { cardsOpen = !cardsOpen; cmdOpen = false; $("cardStack")._sig = null; $("cmdSkill")._sig = null; renderCardStack(); renderCmdSkill(); };
   $("cmdSkill").onclick = () => { cmdOpen = !cmdOpen; cardsOpen = false; $("cmdSkill")._sig = null; $("cardStack")._sig = null; renderCmdSkill(); renderCardStack(); };
   tool("synergies").onclick = () => openTab("synergies"); tool("damage").onclick = () => openTab("damage"); tool("equipment").onclick = () => openTab("equipment");
-  tool("statistics").onclick = () => toggle("statistics", $("standings2"), "hidden");
+  tool("statistics").onclick = () => {
+    toggle("statistics", $("standings2"), "hidden");
+    tool("statistics").setAttribute("aria-expanded", String(!$("standings2").classList.contains("hidden")));
+    if (selUid !== null) renderInspector();
+  };
   tool("emotes").onclick = () => { $("emoteMenu").classList.toggle("hidden"); tool("emotes").classList.toggle("on"); };
   for (const b of $("emoteMenu").querySelectorAll("button")) b.onclick = () => { // local-only reaction bubble above the commander (no server emote channel exists)
     const bub = $("emoteBubble"), cv = scene && scene.commanderVisual; if (!cv) return; const p = scene.screenOf(cv.worldPos(3.4));

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=6"><link rel="stylesheet" href="interface.css?v=11"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="interface.css?v=12"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -72,7 +72,7 @@
       <button data-tool="damage" class="tb-btn" title="Damage"><img src="art/ui/toolbar/damage.png" alt="Damage"></button>
       <button data-tool="equipment" class="tb-btn" title="Equipment" aria-controls="bagPanel" aria-expanded="false"><img src="art/ui/toolbar/equipment.png" alt="Equipment"></button>
       <button data-tool="emotes" class="tb-btn" title="Emotes"><img src="art/ui/toolbar/emotes.png" alt="Emotes"></button>
-      <button data-tool="statistics" class="tb-btn on" title="Standings"><img src="art/ui/toolbar/statistics.png" alt="Standings"></button>
+      <button data-tool="statistics" class="tb-btn on" title="Standings" aria-controls="standings2" aria-expanded="true"><img src="art/ui/toolbar/statistics.png" alt="Standings"></button>
       <div id="emoteMenu" class="hidden"><button>😀</button><button>👍</button><button>😢</button><button>🔥</button><button>❤️</button></div>
     </div>
     <section id="synergies" aria-labelledby="synergyHeading">
@@ -103,7 +103,22 @@
         </article>
       </template>
     </div>
-    <button id="cardStack" title="Pokémon Cards"></button><div id="cardDetails" class="hidden"></div><button id="cmdSkill" title="Commander skill"></button><div id="cmdDetails" class="hidden"></div><div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button><div id="scoutBar" class="hidden"></div><div id="scoutPanel" class="hidden"></div><div id="dmgPanel" class="lpanel hidden"></div>
+    <button id="cardStack" title="Pokémon Cards"></button><div id="cardDetails" class="hidden"></div><button id="cmdSkill" title="Commander skill"></button><div id="cmdDetails" class="hidden"></div><div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button>
+    <div id="scoutBar" class="hidden">
+      <div class="rival-board-owner">
+        <span class="rival-avatar" data-scout-avatar aria-hidden="true"></span>
+        <div><strong data-scout-owner></strong><span data-scout-meta></span></div>
+      </div>
+      <button type="button" class="rival-return"><span aria-hidden="true">←</span> Return to my board</button>
+    </div>
+    <div id="scoutAnnouncement" class="rival-sr" role="status"></div>
+    <section id="scoutPanel" class="hidden" aria-labelledby="scoutTeamTitle">
+      <details>
+        <summary><span id="scoutTeamTitle"></span><span class="rival-view-only">View only</span></summary>
+        <div class="rival-scout-team"></div>
+      </details>
+    </section>
+    <div id="dmgPanel" class="lpanel hidden"></div>
     <section id="bagPanel" class="loadout hidden" aria-labelledby="loadoutTitle">
       <header class="loadout-header">
         <div><p data-loadout-phase></p><h2 id="loadoutTitle">Equipment</h2></div>
@@ -139,7 +154,10 @@
       <div class="loadout-status" role="status" aria-live="polite"></div>
       <div class="loadout-effects" aria-hidden="true"></div>
     </section>
-    <section id="standings2" aria-labelledby="standingsHeading"><h2 id="standingsHeading">Standings</h2><div id="standingRows"></div></section>
+    <section id="standings2" aria-labelledby="standingsHeading">
+      <header class="rival-heading"><h2 id="standingsHeading">Standings</h2><span data-rival-active></span></header>
+      <ol id="standingRows"></ol>
+    </section>
     <section id="inspector" class="dossier closed" aria-labelledby="dossierName">
       <header class="dossier-head">
         <div class="dossier-portrait"><img alt="" draggable="false" data-dossier-portrait></div>
@@ -281,6 +299,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=14"></script>
+<script type="module" src="client.js?v=15"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>
