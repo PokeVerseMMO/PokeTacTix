@@ -24,38 +24,45 @@ function status(win, text) { try { win.setTitle("PokéTactix — " + text); win.
 // Returns the folder the game should run from (a full, up-to-date copy in the user data folder, or the bundled one).
 async function resolveRoot(win) {
   const cur = path.join(app.getPath("userData"), "game");
-  const local = (rel) => { const p = path.join(cur, rel); return fs.existsSync(p) ? p : null; };
+  // a folder is only used when every file of its manifest is present and unchanged-size, so a half-finished update can never be loaded
+  const complete = (dir) => { try { const m = JSON.parse(fs.readFileSync(path.join(dir, "version.json"), "utf8")); return Object.keys(m.files).every((rel) => fs.existsSync(path.join(dir, rel))); } catch { return false; } };
   let manifest;
-  try { manifest = await (await get("version.json", 6000)).json(); } catch (e) { console.log("update check skipped:", e.message); const hint = /^40[134]/.test(e.message) ? "Update check failed (" + e.message.split(" ")[0] + "): put a read-only GitHub token in update-token.txt next to PokeTactix.exe, or make the repo public." : "Update check failed: " + e.message; status(win, hint); await new Promise((r) => setTimeout(r, 4500)); return fs.existsSync(path.join(cur, "server.cjs")) ? cur : bundled; }
-  if (!manifest.files) return bundled;
-  const have = (rel) => { const p = local(rel) || (fs.existsSync(path.join(bundled, rel)) ? path.join(bundled, rel) : null); return p ? sha1(p) : null; };
-  const need = Object.entries(manifest.files).filter(([rel, h]) => have(rel) !== h);
-  if (!need.length && fs.existsSync(path.join(cur, "server.cjs"))) return cur;
-  if (!need.length) return bundled;
-  if (!fs.existsSync(path.join(cur, "server.cjs"))) { status(win, "Preparing update…"); fs.cpSync(bundled, cur, { recursive: true }); }
+  try { manifest = await (await get("version.json", 8000)).json(); } catch (e) { console.log("update check skipped:", e.message); const hint = /^40[134]/.test(e.message) ? "Update check failed (" + e.message.split(" ")[0] + "): put a read-only GitHub token in update-token.txt next to the exe, or make the repo public." : ""; if (hint) status(win, hint); return complete(cur) ? cur : bundled; }
+  if (!manifest.files) return complete(cur) ? cur : bundled;
+  const fileOk = (dir, rel, h) => { const f = path.join(dir, rel); try { return fs.existsSync(f) && sha1(f) === h; } catch { return false; } };
+  const need = Object.entries(manifest.files).filter(([rel, h]) => !fileOk(cur, rel, h));
+  if (!need.length && complete(cur)) return cur;
+  const allBundled = need.every(([rel, h]) => fileOk(bundled, rel, h));
+  if (allBundled && !fs.existsSync(cur)) return bundled; // fresh install already holds the newest version
   let n = 0;
   for (const [rel, h] of need) {
-    status(win, `Updating… ${++n} / ${need.length}`);
+    if (++n % 20 === 0 || n === 1) status(win, `Updating… ${n} / ${need.length}`);
     const dest = path.join(cur, rel); fs.mkdirSync(path.dirname(dest), { recursive: true });
-    const buf = Buffer.from(await (await get(rel, 60000)).arrayBuffer());
-    if (crypto.createHash("sha1").update(buf).digest("hex") !== h) throw new Error("checksum mismatch " + rel);
+    let buf;
+    if (fileOk(bundled, rel, h)) buf = fs.readFileSync(path.join(bundled, rel)); // already shipped inside the app
+    else {
+      let err;
+      for (let tries = 0; tries < 4 && !buf; tries++) {
+        try { const got = Buffer.from(await (await get(rel, 60000)).arrayBuffer()); if (crypto.createHash("sha1").update(got).digest("hex") !== h) throw new Error("checksum mismatch " + rel); buf = got; }
+        catch (e) { err = e; await new Promise((r) => setTimeout(r, 400 * (tries + 1) ** 2)); }
+      }
+      if (!buf) throw err;
+    }
     fs.writeFileSync(dest + ".part", buf); fs.renameSync(dest + ".part", dest);
   }
   const keep = new Set(Object.keys(manifest.files)); // drop files that no longer exist in the game
-  const walk = (d, base) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const rel = base ? base + "/" + f.name : f.name; if (f.isDirectory()) walk(path.join(d, f.name), rel); else if (!keep.has(rel) && !["main.cjs", "package.json"].includes(rel)) fs.rmSync(path.join(d, f.name), { force: true }); } };
+  const walk = (d, base) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const rel = base ? base + "/" + f.name : f.name; if (f.isDirectory()) walk(path.join(d, f.name), rel); else if (!keep.has(rel) && !["main.cjs", "package.json"].includes(rel) && !rel.endsWith(".part") && rel !== "update-token.txt") fs.rmSync(path.join(d, f.name), { force: true }); } };
   try { walk(cur, ""); } catch {}
   fs.writeFileSync(path.join(cur, "version.json"), JSON.stringify(manifest));
-  return cur;
+  return complete(cur) ? cur : bundled;
 }
-
-let server;
 async function createWindow() {
   Menu.setApplicationMenu(null);
   const win = new BrowserWindow({ width: 1280, height: 720, minWidth: 960, minHeight: 540, backgroundColor: "#160e2c", title: "PokéTactix", autoHideMenuBar: true });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   status(win, "Checking for updates…");
   let root = bundled;
-  try { root = await resolveRoot(win); } catch (e) { console.log("update failed:", e.message); root = fs.existsSync(path.join(app.getPath("userData"), "game", "server.cjs")) ? path.join(app.getPath("userData"), "game") : bundled; }
+  try { root = await resolveRoot(win); } catch (e) { console.log("update failed:", e.message); root = bundled; }
   process.env.AUTOCHESS_ROOT = root; process.env.AUTOCHESS_RUN = "0";
   let ver = ""; try { ver = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8")).version || ""; } catch {}
   try { server = await require(path.join(root, "server.cjs")).startServer(0); } catch (e) { if (root !== bundled) { process.env.AUTOCHESS_ROOT = bundled; server = await require(path.join(bundled, "server.cjs")).startServer(0); } else throw e; }
