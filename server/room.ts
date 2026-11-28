@@ -19,10 +19,27 @@ const SPEED = Number(process.env.SPEED ?? 1); // test hook: >1 shortens waits
 const BOSSES: { id: string; name: string; stars: number }[] = TRANSFORM.pve.bosses;
 const CREEP_SETS: string[][] = TRANSFORM.pve.creepSets;
 
+interface DuelSide { seat: number; name: string; commander: string; hp: number; loss: number; ghost?: boolean }
+interface Fight { you: 0 | 1; result: CombatResult; vs: string; duel?: [DuelSide, DuelSide] }
+interface ActionReceipt { shopPurchase?: { slot: number; ok: boolean }; equipmentAction?: { requestId: number; ok: boolean } }
+
+function duelDamage(base: number, result: CombatResult, side: 0 | 1, ghost: boolean): number | null {
+  if (result.winner === side || (ghost && side === 1)) return null;
+  const damage = base + result.stars[side === 0 ? 1 : 0];
+  return ghost ? Math.max(1, Math.round(damage * RULES.damage.ghostMultiplier)) : damage;
+}
+
+function duelSide(p: Player, damage: number | null, ghost = false): DuelSide {
+  return {
+    seat: p.seat, name: p.name, commander: p.commander, hp: Math.max(0, p.hp),
+    loss: damage === null ? 0 : absorb(p, damage, false), ghost: ghost || undefined,
+  };
+}
+
 export class Room {
   id: string; match: Match; conns = new Map<number, Conn>(); started = false; finished = false;
   timer: ReturnType<typeof setTimeout> | null = null; prepEndsAt = 0; difficulty: "Beginner" | "Intermediate" | "Hard";
-  placements = 0; fights = new Map<number, { you: 0 | 1; result: CombatResult; vs: string }>();
+  placements = 0; fights = new Map<number, Fight>();
   onFinish?: () => void; log: string[] = []; ranked = false; npcMeta: { name: string; boss: boolean } | null = null; rewards = new Map<number, string>();
 
   constructor(id: string, difficulty: "Beginner" | "Intermediate" | "Hard" = "Intermediate", seed = Date.now()) {
@@ -134,7 +151,10 @@ export class Room {
       this.supplyTake(p, e); S.idx++; this.supplyTurn(); return;
     }
     const res = act(m, p, action);
-    this.push(seat, res.ok ? "" : res.error);
+    const receipt: ActionReceipt = {};
+    if (action.a === "buy") receipt.shopPurchase = { slot: action.slot, ok: res.ok };
+    if ("requestId" in action && Number.isSafeInteger(action.requestId)) receipt.equipmentAction = { requestId: action.requestId!, ok: res.ok };
+    this.push(seat, res.ok ? "" : res.error, receipt);
     if (res.ok && action.a === "ready") this.checkAllReady();
   }
 
@@ -143,7 +163,7 @@ export class Room {
   watch(seat: number, target: number) {
     const m = this.match, f = this.fights.get(target);
     if (m.phase !== "Combat" || !f || !this.conns.get(seat)) return;
-    this.conns.get(seat)!.send({ t: "combat", you: f.you, vs: f.vs, round: m.round, npc: f.vs === this.npcMeta?.name || undefined, spectate: target, elapsed: (Date.now() - this.combatAt) / 1000, ...f.result });
+    this.conns.get(seat)!.send({ t: "combat", you: f.you, vs: f.vs, duel: f.duel, round: m.round, npc: f.vs === this.npcMeta?.name || undefined, spectate: target, elapsed: (Date.now() - this.combatAt) / 1000, ...f.result });
   }
 
   checkAllReady() {
@@ -186,16 +206,21 @@ export class Room {
     this.fights.clear(); this.combatAt = Date.now();
     let longest = 0;
     const slots = (p: Player) => this.slotsOf(p);
+    const base = roundDamage(m.round);
     const results: { a: Player; b: Player; res: CombatResult; ghost: boolean }[] = [];
     for (const [a, b, ghost] of pairs) {
       const res = simulate(slots(a), slots(b), Math.floor(m.rng() * 1e9), { commanders: [a.commander, b.commander], trap: [a.cmd?.trap, b.cmd?.trap], stage: stageOf(m.round) });
       results.push({ a, b, res, ghost });
       longest = Math.max(longest, res.duration);
-      this.fights.set(a.seat, { you: 0, result: res, vs: b.name });
-      if (!ghost) this.fights.set(b.seat, { you: 1, result: res, vs: a.name });
+      const duel: [DuelSide, DuelSide] = [
+        duelSide(a, duelDamage(base, res, 0, ghost)),
+        duelSide(b, duelDamage(base, res, 1, ghost), ghost),
+      ];
+      this.fights.set(a.seat, { you: 0, result: res, vs: b.name, duel });
+      if (!ghost) this.fights.set(b.seat, { you: 1, result: res, vs: a.name, duel });
     }
     for (const [seat, f] of this.fights) {
-      this.conns.get(seat)?.send({ t: "combat", you: f.you, vs: f.vs, round: m.round, ...f.result });
+      this.conns.get(seat)?.send({ t: "combat", you: f.you, vs: f.vs, duel: f.duel, round: m.round, ...f.result });
     }
     this.pushAll();
     const waitMs = ((longest + 1) * 1000 + COMBAT_PAD_MS) / SPEED;
@@ -254,25 +279,17 @@ export class Room {
   resolve(results: { a: Player; b: Player; res: CombatResult; ghost: boolean }[]) {
     const m = this.match;
     const dead: Player[] = [];
+    const base = roundDamage(m.round);
     for (const { a, b, res, ghost } of results) {
       trapReward(m, a, res.trapHit?.[0]); if (!ghost) trapReward(m, b, res.trapHit?.[1]);
-      const D = RULES.damage, base = roundDamage(m.round);
-      if (res.winner === -1) { // draw: both commanders take the round's base damage + the other side's surviving stars
-        for (const [pl, foe] of [[a, 1], [b, 0]] as [Player, number][]) {
-          if (ghost && pl === b) continue;
-          const dm = base + res.stars[foe];
-          pl.hp -= absorb(pl, ghost ? Math.max(1, Math.round(dm * D.ghostMultiplier)) : dm);
-          if (pl.hp <= 0 && !dead.includes(pl)) dead.push(pl);
-        }
-        continue;
+      for (const [side, player] of [[0, a], [1, b]] as const) {
+        if (ghost && side === 1) continue;
+        if (res.winner !== -1) recordResult(player, res.winner === side);
+        const damage = duelDamage(base, res, side, ghost);
+        if (damage === null) continue;
+        player.hp -= absorb(player, damage);
+        if (player.hp <= 0 && !dead.includes(player)) dead.push(player);
       }
-      const loser = res.winner === 0 ? b : a, winner = res.winner === 0 ? a : b;
-      if (!(ghost && winner === b)) recordResult(winner, true);
-      if (!(ghost && loser === b)) recordResult(loser, false);
-      if (ghost && loser === b) continue;
-      const dmg = base + res.stars[res.winner]; // base by round + star levels of every surviving enemy unit
-      loser.hp -= absorb(loser, ghost ? Math.max(1, Math.round(dmg * D.ghostMultiplier)) : dmg); // Commander shield soaks damage first
-      if (loser.hp <= 0) dead.push(loser);
     }
     // placement: those dying together share the order by remaining board strength (lowest first)
     dead.sort((x, y) => x.hp - y.hp);
@@ -282,7 +299,7 @@ export class Room {
     }
     const left = m.players.filter((p) => !p.eliminated);
     if (left.length <= 1 || (this.humans.length > 0 && this.humans.every((p) => p.eliminated || !p.connected))) {
-      if (left[0]) left[0].placement = 1;
+      if (left.length === 1) left[0].placement = 1;
       this.finish();
       return;
     }
@@ -292,8 +309,17 @@ export class Room {
   finish() {
     this.finished = true; this.match.phase = "Finished";
     if (this.timer) clearTimeout(this.timer);
-    const standings = [...this.match.players]
-      .map((p) => ({ name: p.name, placement: p.placement ?? 99, human: p.human, commander: p.commander }))
+    const players = this.match.players;
+    // A room can finish as soon as all humans are out. Rank the trainers still standing by HP.
+    const unplaced = players.filter((p) => p.placement === undefined).sort((a, b) => b.hp - a.hp || a.seat - b.seat);
+    const placed = new Set(players.map((p) => p.placement));
+    let place = 1;
+    for (const p of unplaced) {
+      while (placed.has(place)) place++;
+      p.placement = place++;
+    }
+    const standings = players
+      .map((p) => ({ seat: p.seat, name: p.name, placement: p.placement!, human: p.human, commander: p.commander }))
       .sort((a, b) => a.placement - b.placement);
     for (const [seat, c] of this.conns) {
       const me = this.match.players[seat];
@@ -302,12 +328,12 @@ export class Room {
         const r = recordMatch(me.name, me.placement ?? 8, this.ranked);
         rank = { delta: r.delta, ranked: this.ranked, ...r.rank, matches: r.profile.matches, wins: r.profile.wins, best: r.profile.best };
       }
-      c.send({ t: "over", placement: me?.placement ?? 8, standings, rank });
+      c.send({ t: "over", seat, placement: me?.placement ?? 8, standings, rank });
     }
     this.onFinish?.();
   }
 
-  snapshot(seat: number, message = "") {
+  snapshot(seat: number, message = "", receipt?: ActionReceipt) {
     const m = this.match, p = m.players[seat];
     const counts = traitCounts(deployed(p));
     const need = xpNeed(p);
@@ -322,10 +348,10 @@ export class Room {
       t: "state", round: m.round, phase: m.phase,
       timeLeft: Math.round(phaseClock?.remaining ?? 0), phaseClock,
       supply: m.phase === "Supply" && this.supply ? { stage: this.supply.stage, entries: this.supply.entries, order: this.supply.order, turn: this.supply.order[this.supply.idx] ?? null } : null,
-      message, seat, npc: this.npcMeta, opponent: this.opponentOf(seat), ranked: this.ranked, pool: this.poolInfo(p),
+      message, ...receipt, seat, npc: this.npcMeta, opponent: this.opponentOf(seat), ranked: this.ranked, pool: this.poolInfo(p),
       you: {
         name: p.name, hp: p.hp, gold: p.gold, level: p.level, xp: p.xp, xpNeed: need, commander: p.commander, cmd: p.cmd ?? { used: 0 },
-        units: p.units, shop: p.shop, shopLocked: p.shopLocked, rerollCost: rerollCost(p), ready: p.ready,
+        units: p.units, shop: p.shop, shopLocked: p.shopLocked, rerollCost: rerollCost(p), fastPromotions: pk(p).fastPromo, ready: p.ready,
         traits: counts, eliminated: p.eliminated, placement: p.placement ?? null,
         items: p.items, card: p.card ? { rarity: p.card.rarity, rerolls: p.card.rerolls, options: p.card.options.map((id) => GOGO.cards.find((c) => c.id === id)) } : null, cardBuff: p.cardBuff ?? null, cardsTaken: (p.cardsTaken ?? []).map((id) => GOGO.cards.find((c) => c.id === id)).filter(Boolean), bless: p.bless?.[0] ? { uid: p.bless[0].uid, options: p.bless[0].options ?? null, left: p.bless.length } : null, picks: p.picks?.[0] ?? null, picksLeft: p.picks?.length ?? 0, reward: this.rewards.get(seat) ?? "",
       },
@@ -350,9 +376,9 @@ export class Room {
     return out;
   }
 
-  push(seat: number, message = "") {
+  push(seat: number, message = "", receipt?: ActionReceipt) {
     const c = this.conns.get(seat);
-    if (c) c.send(this.snapshot(seat, message));
+    if (c) c.send(this.snapshot(seat, message, receipt));
   }
   pushAll() { for (const seat of this.conns.keys()) this.push(seat); }
 }

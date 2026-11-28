@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="interface.css?v=2"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=5"><link rel="stylesheet" href="interface.css?v=10"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -68,44 +68,156 @@
       <button id="settings" class="rbtn dark" aria-label="Settings" title="Settings"><span>&#9881;</span></button>
     </div>
     <div id="toolbar">
-      <button data-tool="synergies" class="tb-btn on" title="Synergies"><img src="art/ui/toolbar/synergies.png" alt="Synergies"></button>
+      <button data-tool="synergies" class="tb-btn on" title="Synergies" aria-controls="synergies" aria-expanded="true"><img src="art/ui/toolbar/synergies.png" alt="Synergies"></button>
       <button data-tool="damage" class="tb-btn" title="Damage"><img src="art/ui/toolbar/damage.png" alt="Damage"></button>
-      <button data-tool="equipment" class="tb-btn" title="Bag: equip items"><img src="art/ui/toolbar/equipment.png" alt="Bag"></button>
+      <button data-tool="equipment" class="tb-btn" title="Equipment" aria-controls="bagPanel" aria-expanded="false"><img src="art/ui/toolbar/equipment.png" alt="Equipment"></button>
       <button data-tool="emotes" class="tb-btn" title="Emotes"><img src="art/ui/toolbar/emotes.png" alt="Emotes"></button>
       <button data-tool="statistics" class="tb-btn on" title="Standings"><img src="art/ui/toolbar/statistics.png" alt="Standings"></button>
       <div id="emoteMenu" class="hidden"><button>😀</button><button>👍</button><button>😢</button><button>🔥</button><button>❤️</button></div>
     </div>
-    <section id="synergies" aria-labelledby="synergyHeading"><h2 id="synergyHeading">Synergies</h2><div class="sgrid" id="facGrid"></div><div class="sgrid" id="roleGrid"></div><div id="synEmpty" class="hidden">Deploy Pokémon to activate bonuses.</div></section>
+    <section id="synergies" aria-labelledby="synergyHeading">
+      <header class="synergy-heading"><h2 id="synergyHeading">Synergies</h2><span id="synActive">0 active</span></header>
+      <div class="synergy-group" hidden><h3>Types</h3><div class="sgrid" id="facGrid"></div></div>
+      <div class="synergy-group" hidden><h3>Roles</h3><div class="sgrid" id="roleGrid"></div></div>
+      <p id="synEmpty">Deploy Pokémon to activate bonuses.</p>
+    </section>
     <div id="emoteBubble" class="hidden"></div>
-    <div id="synDetail" class="hidden"></div><div id="pickPanel" class="hidden"></div><div id="blessPanel" class="hidden"></div><div id="supplyPanel" class="hidden"></div><div id="cardPanel" class="hidden"></div><button id="cardStack" title="Pokémon Cards"></button><div id="cardDetails" class="hidden"></div><button id="cmdSkill" title="Commander skill"></button><div id="cmdDetails" class="hidden"></div><div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button><button id="camBtn" title="Camera angle (C)">📷</button><div id="camName"></div><div id="scoutBar" class="hidden"></div><div id="scoutPanel" class="hidden"></div><div id="dmgPanel" class="lpanel hidden"></div>
-    <div id="bagPanel" class="lpanel hidden"></div>
-    <div id="bag" class="hidden"></div>
+    <section id="synDetail" class="hidden" aria-labelledby="synDetailTitle"></section><div id="pickPanel" class="hidden"></div><div id="blessPanel" class="hidden"></div><div id="supplyPanel" class="hidden"></div>
+    <div id="cardPanel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="cardDrawTitle" aria-describedby="cardDrawHelp">
+      <div class="draw-table">
+        <header>
+          <p class="draw-rarity"></p>
+          <h2 id="cardDrawTitle">Choose a Pokémon Card</h2>
+          <p id="cardDrawHelp">Take one bonus. Each card has two rerolls.</p>
+        </header>
+        <div class="draw-offers"></div>
+        <p class="draw-status" role="status"></p>
+      </div>
+      <template>
+        <article class="draw-slot">
+          <button class="draw-card" type="button"></button>
+          <button class="draw-reroll" type="button">
+            <span class="draw-dice" aria-hidden="true"><i class="draw-die"></i><i class="draw-die"></i></span>
+            <span class="draw-reroll-copy"><strong>Reroll</strong><small></small></span>
+          </button>
+        </article>
+      </template>
+    </div>
+    <button id="cardStack" title="Pokémon Cards"></button><div id="cardDetails" class="hidden"></div><button id="cmdSkill" title="Commander skill"></button><div id="cmdDetails" class="hidden"></div><div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button><button id="camBtn" title="Camera angle (C)">📷</button><div id="camName"></div><div id="scoutBar" class="hidden"></div><div id="scoutPanel" class="hidden"></div><div id="dmgPanel" class="lpanel hidden"></div>
+    <section id="bagPanel" class="loadout hidden" aria-labelledby="loadoutTitle">
+      <header class="loadout-header">
+        <div><p data-loadout-phase></p><h2 id="loadoutTitle">Equipment</h2></div>
+        <button type="button" class="loadout-close" data-loadout-action="close" aria-label="Close equipment">✕</button>
+      </header>
+      <div class="loadout-scroll">
+        <section class="loadout-roster" aria-label="Pokémon loadouts">
+          <div class="loadout-section-title"><h3>Pokémon loadouts</h3><span>3 held slots each</span></div>
+          <div class="loadout-units"></div>
+          <p class="loadout-empty" data-loadout-no-units hidden>No Pokémon owned yet.</p>
+        </section>
+        <div class="loadout-workspace">
+          <section class="loadout-bag" aria-label="Item bag">
+            <div class="loadout-section-title"><h3>Item bag</h3><span data-loadout-count></span></div>
+            <div class="loadout-items"></div>
+            <p class="loadout-empty" data-loadout-empty hidden>Equipment drops from wild encounters and bosses.</p>
+          </section>
+          <section class="loadout-inspector" aria-label="Item inspection">
+            <p class="loadout-empty" data-loadout-no-item>Select a bag item or inspect a filled slot.</p>
+            <div class="loadout-inspection" hidden>
+              <div class="loadout-display" aria-hidden="true"></div>
+              <div class="loadout-copy">
+                <span data-loadout-rarity></span>
+                <h3 data-loadout-name></h3>
+                <p data-loadout-effect></p>
+                <p data-loadout-fit></p>
+              </div>
+              <div class="loadout-inspector-footer"><span data-loadout-source></span><button type="button" class="loadout-apply" data-loadout-action="apply"></button></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="loadout-status" role="status" aria-live="polite"></div>
+      <div class="loadout-effects" aria-hidden="true"></div>
+    </section>
     <section id="standings2" aria-labelledby="standingsHeading"><h2 id="standingsHeading">Standings</h2><div id="standingRows"></div></section>
     <div id="inspector" class="closed"></div>
     <div id="sellZone" class="hidden">Drop here to sell</div>
     <div id="banner"></div>
+    <div id="duelCue" hidden aria-hidden="true">
+      <div class="duel-shell">
+        <span class="duel-round" data-duel-round></span>
+        <strong class="duel-heading" data-duel-heading></strong>
+        <div class="duel-pair">
+          <div class="duel-side" data-duel-side="you">
+            <span class="duel-portrait" data-duel-portrait></span>
+            <strong data-duel-name></strong>
+            <span class="duel-detail" data-duel-detail></span>
+            <span class="duel-winner" data-duel-winner hidden>Winner</span>
+          </div>
+          <span class="duel-vs">VS</span>
+          <div class="duel-side" data-duel-side="rival">
+            <span class="duel-portrait" data-duel-portrait></span>
+            <strong data-duel-name></strong>
+            <span class="duel-detail" data-duel-detail></span>
+            <span class="duel-winner" data-duel-winner hidden>Winner</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="duelAnnouncement" class="duel-sr" role="status" aria-live="polite"></div>
     <div id="msg" class="msg"></div>
     <div id="tray">
       <div id="trayLeft">
         <button id="xp" class="rbtn blue"><span>Buy XP</span><em><img src="art/ui/icons/gold.png" alt=""><span id="xpCost">1</span></em></button>
         <button id="reroll" class="rbtn blue"><span>Reroll</span><em><img src="art/ui/icons/gold.png" alt=""><b id="rerollCost">2</b></em></button>
       </div>
-      <div id="shopWrap"><div id="shop"></div></div>
+      <section id="shopWrap" aria-labelledby="shopHeading">
+        <header class="shop-heading"><h2 id="shopHeading">Shop</h2><span id="shopReceipt" role="status"></span><span id="shopBenchCount"></span></header>
+        <div id="shop"></div>
+      </section>
       <div id="trayRight"><button id="lock" class="rbtn dark" title="Lock shop (L)" aria-label="Lock shop" aria-pressed="false"><span class="lk" aria-hidden="true">&#128275;</span></button><button id="ready" class="wbtn gold"><span>Ready</span></button></div>
     </div>
+    <div id="shopEffects" aria-hidden="true"></div>
     <div id="tip" class="hidden"></div>
   </section>
   <section id="settingsPanel" class="screen hidden" aria-label="Settings"><div class="menuPanel narrow">
     <h2>Settings</h2>
     <div class="row"><label>Graphics <select id="quality"><option>Low</option><option>Medium</option><option selected>High</option></select></label></div>
     <div class="row"><label>Scenery motion <select id="backgroundMotion"><option value="system">Use system setting</option><option value="on">On</option><option value="off">Off</option></select></label></div>
+    <div class="row"><label>Shop animations <select id="shopMotion"><option value="system">Use system setting</option><option value="on">On</option><option value="off">Off</option></select></label></div>
     <div class="row"><label>Master <input id="volMaster" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="volMusic" type="range" min="0" max="1" step="0.05"></label><label>SFX <input id="volSfx" type="range" min="0" max="1" step="0.05"></label></div>
     <div class="row"><button id="fullscreen">Toggle fullscreen</button><button id="leave" class="alt">Leave match</button></div>
     <div class="row"><button id="settingsClose" class="gold">Close</button></div>
   </div></section>
-  <section id="over" class="screen hidden"><div class="menuPanel">
-    <h2 id="overTitle"></h2><div id="rankResult" class="sub"></div><div id="standings"></div><button id="again" class="gold">Play again</button>
-  </div></section>
+  <section id="over" class="screen hidden" aria-labelledby="overTitle">
+    <div class="finals-window">
+      <header class="finals-header">
+        <div><p>Match complete</p><h2 id="overTitle" tabindex="-1"></h2></div>
+        <div id="rankResult" class="finals-rating" hidden><span></span><strong></strong><small></small></div>
+      </header>
+      <div class="finals-main">
+        <section class="finals-stage" aria-labelledby="finalsPodiumTitle">
+          <h3 id="finalsPodiumTitle">Podium</h3>
+          <div class="finals-spotlight" aria-hidden="true"></div>
+          <div id="finalsPodium" class="finals-podium"></div>
+          <div class="finals-sparks" aria-hidden="true"></div>
+        </section>
+        <section class="finals-standings" aria-labelledby="finalsStandingsTitle">
+          <header><h3 id="finalsStandingsTitle">Final standings</h3><span id="finalsCount"></span></header>
+          <ol id="standings" class="finals-list"></ol>
+        </section>
+      </div>
+      <footer class="finals-footer">
+        <div class="finals-selection" aria-label="Selected trainer"><span class="finals-avatar" aria-hidden="true"></span><div><strong></strong><small></small></div></div>
+        <div class="finals-actions">
+          <button type="button" id="finalsYourFinish">Your finish</button>
+          <button type="button" id="finalsReplay">Replay ceremony</button>
+          <button type="button" id="again" class="gold">Play again</button>
+        </div>
+      </footer>
+      <p id="finalsAnnouncement" class="finals-sr" role="status" aria-live="polite"></p>
+    </div>
+  </section>
 </div>
 <script>
 // size the stage before the heavy modules load, and show any startup error on screen instead of a silently broken menu
@@ -113,6 +225,14 @@
 function show(m){var d=document.getElementById("bootErr");if(!d){d=document.createElement("pre");d.id="bootErr";d.style.cssText="position:fixed;left:8px;bottom:8px;max-width:90vw;max-height:40vh;overflow:auto;z-index:99999;background:#300d;color:#ffd0d0;padding:8px 12px;font:12px/1.4 monospace;border-radius:6px;white-space:pre-wrap";document.body.appendChild(d)}d.textContent+=m+"\n"}
 addEventListener("error",function(e){show("Error: "+(e.message||"failed to load "+(e.target&&(e.target.src||e.target.href))))},true);addEventListener("unhandledrejection",function(e){show("Error: "+(e.reason&&e.reason.stack||e.reason))})})();
 </script>
-<script type="module" src="client.js?v=3"></script>
+<template id="bonusCardFace">
+  <span class="bonus-card-face">
+    <span class="draw-crest" aria-hidden="true"></span>
+    <span class="draw-tier"></span>
+    <span class="draw-art" aria-hidden="true"><img alt="" hidden><span>✦</span></span>
+    <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
+  </span>
+</template>
+<script type="module" src="client.js?v=13"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>
