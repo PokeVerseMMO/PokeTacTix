@@ -122,7 +122,7 @@ export class Scene3D {
       this.benchEtch.push(etch);
     }
   }
-  setGrid({ mode, hoverCell, hoverBench, flip, shop }) { // mode: 'prep' | 'drag' | 'combat'
+  setGrid({ mode, hoverCell, hoverBench, flip, shop, commander }) { // mode: 'prep' | 'drag' | 'combat'
     this.tileGroup.visible = mode !== "combat";
     for (const t of this.tiles) {
       const mine = t.row < 4, hov = hoverCell && hoverCell.col === t.col && hoverCell.row === t.row;
@@ -141,11 +141,20 @@ export class Scene3D {
         t.fill.material.color.set(0xffc980);
         t.fill.material.opacity = .19;
       }
+      if (commander) {
+        const chosen = commander.selectedCell?.col === t.col && commander.selectedCell.row === t.row;
+        t.line.visible = true;
+        t.line.material.color.setHex(mine ? (chosen ? 0xffd08e : 0xe8d3ff) : 0xe8fbff);
+        t.line.material.opacity = mine ? 1 : .1;
+        t.fill.material.color.setHex(chosen ? 0xffbd78 : 0x56396f);
+        t.fill.material.opacity = chosen ? .77 : mine ? .43 : 0;
+        mk.opacity = 0;
+      }
     }
     this.benchHi.forEach((mark, i) => {
-      const match = shop?.matches.has(i);
+      const match = !commander && shop?.matches.has(i);
       const free = shop && i >= shop.occupied;
-      mark.material.opacity = match ? 1 : shop?.landing === i ? .64 : mode === "drag" ? (hoverBench === i ? .93 : free ? .38 : 0) : 0;
+      mark.material.opacity = commander ? 0 : match ? 1 : shop?.landing === i ? .64 : mode === "drag" ? (hoverBench === i ? .93 : free ? .38 : 0) : 0;
       mark.visible = mark.material.opacity > 0;
       this.benchEtch[i].visible = Boolean(free && !mark.visible);
     });
@@ -349,14 +358,30 @@ export class Scene3D {
     }
     return best;
   }
-  // commander-skill markers: [{key, cell:{col,row}|{bench:i}, color}] rings drawn under heroes / on the trap cell
+  // Commander marks are rings drawn under Pokémon and on the trap cell.
   setMarks(list) {
-    this.marks ||= new Map(); const want = new Set(list.map((m) => m.key));
-    for (const [k, m] of this.marks) if (!want.has(k)) { this.scene.remove(m); this.marks.delete(k); }
+    this.marks ||= new Map();
+    const want = new Set(list.map((mark) => mark.key));
+    for (const [key, ring] of this.marks) if (!want.has(key)) {
+      this.scene.remove(ring);
+      ring.material.dispose();
+      this.marks.delete(key);
+    }
     for (const it of list) {
-      let m = this.marks.get(it.key);
-      if (!m) { m = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.07, 8, 32), new THREE.MeshBasicMaterial({ color: it.color, transparent: true, opacity: 0.9, depthWrite: false })); m.rotation.x = Math.PI / 2; this.scene.add(m); this.marks.set(it.key, m); }
-      m.material.color.set(it.color); const w = this.worldOf(it.cell, false); m.position.set(w.x, w.y + 0.08, w.z); m.userData.pulse = it.key.startsWith("trap");
+      let ring = this.marks.get(it.key);
+      if (!ring) {
+        this.markGeometry ??= new THREE.TorusGeometry(0.52, 0.07, 8, 32);
+        ring = new THREE.Mesh(this.markGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+        ring.rotation.x = Math.PI / 2;
+        this.scene.add(ring);
+        this.marks.set(it.key, ring);
+      }
+      const target = Boolean(it.style);
+      ring.material.color.set(it.color);
+      ring.material.opacity = it.style === "candidate" ? .8 : .96;
+      ring.scale.setScalar(it.style === "selected" ? 1.47 : target ? 1.29 : 1);
+      const w = this.worldOf(it.cell, false);
+      ring.position.set(w.x, w.y + (target ? .09 : .075), w.z);
     }
   }
   pickBench(cx, cy) {

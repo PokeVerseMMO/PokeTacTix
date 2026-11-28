@@ -267,14 +267,8 @@ body.carding #synergies,body.carding #synDetail,body.carding #dmgPanel,body.card
 #cardDetails b{font-size:17px;display:block}#cardDetails span{font-size:12.5px;color:#b9c8d8;line-height:1.3;display:block}#cardDetails .none{font-size:13px;color:#b9c8d8;text-align:center;padding:10px 0;line-height:1.5}
 body.supplying #cardStack,body.carding #cardStack,body.carding #cardDetails{visibility:hidden}
 
-#cmdSkill{position:absolute;left:104px;top:546px;width:58px;height:58px;border-radius:50%;border:3px solid #8fd0ff;background:#0b1c36 center/cover no-repeat;box-shadow:0 0 0 2px #1b3f66,0 0 14px #5fb4ff88;cursor:pointer;padding:0;z-index:5}
-#cmdSkill:hover{filter:brightness(1.25)}
-#cmdDetails{position:absolute;left:176px;top:470px;width:330px;padding:10px 14px 12px;background:rgba(14,28,38,.94);border:1px solid #6d8aa0;border-radius:8px;box-shadow:0 8px 22px #000a;color:#e8eeff;z-index:6}
-#cmdDetails .ttl{text-align:center;font-size:19px;font-weight:800;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #ffffff22}#cmdDetails .it{display:flex;gap:12px}#cmdDetails .gi{flex:none}
-#cmdDetails b{font-size:17px;display:block}#cmdDetails span{font-size:13px;color:#b9c8d8;line-height:1.3;display:block;margin-top:2px}
-body.supplying #cmdSkill,body.carding #cmdSkill,body.carding #cmdDetails{visibility:hidden}
 
-body.scouting #synergies,body.scouting #synDetail,body.scouting #dmgPanel,body.scouting #bagPanel,body.scouting #inspector,body.scouting #cardStack,body.scouting #cardDetails,body.scouting #cmdSkill,body.scouting #cmdDetails,body.scouting #tray{visibility:hidden}
+body.scouting #synergies,body.scouting #synDetail,body.scouting #dmgPanel,body.scouting #bagPanel,body.scouting #inspector,body.scouting #cardStack,body.scouting #cardDetails,body.scouting #tray{visibility:hidden}
 
 #shop .card .left{position:absolute;right:8px;bottom:30px;z-index:3;font-size:12px;font-weight:800;color:#fff;background:rgba(8,12,30,.82);border-radius:9px;padding:1px 7px;text-shadow:0 1px 2px #000}#shop .card .left small{font-weight:600;color:#9fb0e0}
 #shop .card.hot .left{color:#ffd678;box-shadow:0 0 0 1px #ffb23e}#shop .card.scarce .left{color:#ff8a7a;box-shadow:0 0 0 1px #ff5a4a}
@@ -288,10 +282,6 @@ body.supplying #joy,body.supplying #jumpBtn,body.carding #joy,body.carding #jump
 #rDmg{position:absolute;left:0;right:0;top:78px;text-align:center;font-size:12px;color:#cfd8ff;text-shadow:0 1px 3px #000;pointer-events:auto}
 #rDmg b{color:#ffd678}#rDmg i{font-style:normal;color:#ff8a8a;font-weight:800;font-size:14px}
 
-#cmdSkill.ready{box-shadow:0 0 0 2px #ffd678,0 0 14px #ffd678aa;animation:cmdPulse 1.2s infinite alternate}@keyframes cmdPulse{to{box-shadow:0 0 0 2px #fff3b0,0 0 22px #ffd678}}
-#cmdDetails .cstat{color:#9fe8ff;margin-top:4px;display:block}
-#cmdDetails .cact{margin-top:6px;padding:5px 12px;border-radius:8px;border:2px solid #ffd678;background:#2a2144;color:#ffd678;font-weight:800;cursor:pointer}
-#cmdDetails .cact:disabled{opacity:.4;cursor:default;border-color:#777;color:#999}#cmdDetails .cact.on{background:#ffd678;color:#2a2144}
 
 /* ======== main menu v2 (lobby layout) ======== */
 .lm-profile{left:24px;top:18px;width:290px;height:70px;gap:12px;padding:0 12px}

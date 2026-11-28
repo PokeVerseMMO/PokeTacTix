@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=8"><link rel="stylesheet" href="interface.css?v=13"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=9"><link rel="stylesheet" href="interface.css?v=14"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -103,7 +103,39 @@
         </article>
       </template>
     </div>
-    <button id="cardStack" title="Pokémon Cards"></button><div id="cardDetails" class="hidden"></div><button id="cmdSkill" title="Commander skill"></button><div id="cmdDetails" class="hidden"></div><div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button>
+    <button id="cardStack" title="Pokémon Cards"></button><div id="cardDetails" class="hidden"></div>
+    <section id="commandMedallion" aria-label="Commander skill" hidden>
+      <button id="cmdSkill" type="button" aria-controls="cmdDetails" aria-expanded="false">
+        <span class="command-portrait" aria-hidden="true"></span>
+        <span class="command-identity">
+          <span data-command-trainer></span>
+          <strong data-command-name></strong>
+          <span class="command-state" data-command-status></span>
+        </span>
+        <span class="command-chevron" aria-hidden="true">⌃</span>
+      </button>
+      <div id="cmdDetails" hidden>
+        <div class="command-detail-head">
+          <h2 data-command-title></h2>
+          <button type="button" data-command-close aria-label="Close skill details">×</button>
+        </div>
+        <p data-command-description></p>
+        <p class="command-note" data-command-note></p>
+        <button class="command-primary" type="button" data-command-aim hidden></button>
+      </div>
+      <p class="command-sr" role="status" data-command-announce></p>
+    </section>
+    <section id="commandTarget" aria-labelledby="commandTargetTitle" hidden>
+      <h2 id="commandTargetTitle"></h2>
+      <p data-command-hint aria-live="polite"></p>
+      <div class="command-target-controls">
+        <label class="command-sr" for="commandTargetChoice">Board target</label>
+        <select id="commandTargetChoice"></select>
+        <button type="button" data-command-cancel>Cancel</button>
+        <button class="command-primary" type="button" data-command-confirm disabled>Confirm target</button>
+      </div>
+    </section>
+    <div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button>
     <div id="scoutBar" class="hidden">
       <div class="rival-board-owner">
         <span class="rival-avatar" data-scout-avatar aria-hidden="true"></span>
@@ -324,6 +356,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=16"></script>
+<script type="module" src="client.js?v=17"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

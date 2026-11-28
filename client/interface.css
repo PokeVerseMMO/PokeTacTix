@@ -673,7 +673,7 @@
   .synergy-tile.flash { animation: none; }
 }
 
-#supplyPanel, #cardDetails, #cmdDetails {
+#supplyPanel, #cardDetails {
   background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -683,7 +683,6 @@
 #pickPanel .opt, #blessPanel .opt { background: var(--glass); border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: var(--panel-shadow); }
 #supplyPanel { top: 171px; }
 #supplyPanel .sc2 { background: var(--score-raised); }
-#cmdSkill { border-color: var(--phase-color); box-shadow: 0 0 0 2px var(--score-raised); }
 
 /* The shop stays available during combat in a shorter dock. */
 #tray {

@@ -1,5 +1,6 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=4";
+import { Scene3D } from "./scene.js?v=5";
+import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
 import { portrait, iconSvg, loadArtManifest, artPath } from "./art.js";
@@ -12,6 +13,7 @@ import { createLoadoutBench } from "./loadout-bench.js";
 import { createUnitInspector } from "./unit-inspector.js";
 import { createRivalRail } from "./rival-rail.js";
 import { createAceSpotlight } from "./ace-spotlight.js";
+import { createCommandMedallion } from "./command-medallion.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
@@ -46,6 +48,8 @@ const show = (id) => {
   if (id !== "over") finalsBroadcast.clear();
   if (id !== "match") {
     cardDraw.update(null);
+    cardsOpen = false;
+    commandMedallion.clear();
     shopShowcase.clear();
     duelBanners.clear();
     const tool = document.querySelector('[data-tool="equipment"]');
@@ -190,8 +194,8 @@ async function showRank() {
 }
 $("name").addEventListener("change", showRank); setTimeout(showRank, 300);
 // settings
-const openSettings = () => { $("settingsPanel").classList.remove("hidden"); $("leave").style.display = state ? "" : "none"; };
-$("settings").onclick = openSettings; $("menuSettings").onclick = openSettings; $("settingsClose").onclick = () => $("settingsPanel").classList.add("hidden");
+const openSettings = () => { $("settingsPanel").classList.remove("hidden"); $("leave").style.display = state ? "" : "none"; syncCommandMedallion(); };
+$("settings").onclick = openSettings; $("menuSettings").onclick = openSettings; $("settingsClose").onclick = () => { $("settingsPanel").classList.add("hidden"); syncCommandMedallion(); };
 const shopMotion = $("shopMotion");
 shopMotion.value = ["on", "off"].includes(localStorage.shopMotion) ? localStorage.shopMotion : "system";
 shopMotion.onchange = () => { localStorage.shopMotion = shopMotion.value; };
@@ -266,6 +270,31 @@ const sendIfConnected = (action) => {
   return true;
 };
 const cardDraw = createCardDraw($("cardPanel"), sendIfConnected);
+let cardsOpen = false;
+const commandMedallion = createCommandMedallion($("commandMedallion"), $("commandTarget"), {
+  definition: (id) => DATA.rules.commanders.find((trainer) => trainer.id === id),
+  board: { cols: COLS, rows: ROWS },
+  avatar: trainerAvatar,
+  unitName: nameOf,
+  send: sendIfConnected,
+  mark: (marks) => scene?.setMarks(marks),
+  inspect() {
+    cardsOpen = false;
+    renderCardStack();
+  },
+  startTargeting() {
+    drag = null;
+    closeInspector();
+  },
+});
+
+function syncCommandMedallion() {
+  const snapshot = $("match").classList.contains("hidden") ? null : state;
+  const picking = snapshot?.phase === "Preparation" && (snapshot.you.card || snapshot.you.bless || snapshot.you.picks);
+  commandMedallion.update(snapshot, scouting !== null || snapshot?.phase === "Supply" || Boolean(picking) ||
+    !$("settingsPanel").classList.contains("hidden"));
+}
+
 const loadoutBench = createLoadoutBench($("bagPanel"), {
   item: (key) => DATA?.itemBy[key],
   def: defOf,
@@ -284,16 +313,18 @@ $("xp").onclick = () => send({ a: "xp" });
 $("lock").onclick = () => send({ a: "lock" });
 $("ready").onclick = () => send({ a: "ready" });
 addEventListener("keydown", (e) => {
-  if ($("match").classList.contains("hidden") || cardDraw.active || e.target.tagName === "INPUT") return;
+  if ($("match").classList.contains("hidden") || cardDraw.active || e.target.tagName === "INPUT" ||
+      !$("settingsPanel").classList.contains("hidden")) return;
   if (scouting !== null) {
     if (e.key === "Escape") setScouting(null, true);
     return;
   }
+  if (e.key === "Escape" && commandMedallion.escape()) { e.preventDefault(); return; }
+  if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   if (e.key === "r" || e.key === "R") send({ a: "reroll" }); // D is for walking (WASD)
   if (e.key === "f" || e.key === "F") send({ a: "xp" });
   if (e.key === "l" || e.key === "L") send({ a: "lock" });
   if (e.key === "Enter" && !e.target.closest?.("button, select, #inspector, #dmgPanel")) send({ a: "ready" });
-  if (e.key === "Escape" && cmdTarget) { cmdTarget = null; refreshCmd(); return; }
   if (e.key === "Escape" && e.target.closest?.("#inspector")) { closeInspector(); return; }
   if (e.key === "Escape" && synOpen) {
     const detail = $("synDetail");
@@ -410,6 +441,7 @@ function refreshHud() {
   shopShowcase.update(state);
   renderSynergyGrid(y.traits || {});
   syncScoutView();
+  syncCommandMedallion();
   { const c = $("xpCost"); if (c) { c.textContent = DATA.rules.xpBuyGold ?? 1; $("xp").title = `Buy ${DATA.rules.xpBuyAmount ?? 1} XP (F)`; } }
   renderInspector();
   if (synOpen) renderSynDetail();
@@ -594,6 +626,7 @@ const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tag
 const KEYMAP = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowUp: "u", w: "u", W: "u", ArrowDown: "d", s: "d", S: "d" };
 addEventListener("keydown", (e) => {
   if (typing(e) || !state || cardDraw.active || $("match").classList.contains("hidden")) return;
+  if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
   if (e.key === " " || e.code === "Space") {
@@ -705,10 +738,11 @@ function loop(now) {
   scene.setGrid({
     mode: cv ? "combat" : dragging || placing ? "drag" : inMatch ? "prep" : "combat",
     hoverCell: hc, hoverBench: hb,
-    shop: inMatch && scouting === null && !cardDraw.active ? shopShowcase.marks : null
+    shop: inMatch && scouting === null && !cardDraw.active ? shopShowcase.marks : null,
+    commander: commandMedallion.grid,
   });
   scene.frame();
-  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderSupply(); renderCardStack(); renderCmdSkill(); }
+  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderSupply(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
     $("sellZone").classList.toggle("hidden", !dragging);
@@ -723,16 +757,16 @@ view.addEventListener("pointerdown", (e) => {
   ptr = { x: e.clientX, y: e.clientY };
   if (e.button !== 0 || !state || state.you.eliminated || scouting !== null) return;
   hoverTip = null;
+  if (commandMedallion.aiming) {
+    const tile = commandMedallion.mode === "tile";
+    commandMedallion.pick(tile ? scene.pickCell(e.clientX, e.clientY, false) : null,
+      tile ? null : uidOfVisual(scene.pickUnit(e.clientX, e.clientY)));
+    return;
+  }
   const uid = uidOfVisual(scene.pickUnit(e.clientX, e.clientY));
   if (state.phase !== "Preparation") { // mid-battle: only bench Pokémon can be picked up (to sell them)
     const bu = uid != null && state.you.units.find((x) => x.uid === uid && x.col === null);
     if (bu) drag = { uid, sx: e.clientX, sy: e.clientY, moved: false };
-    return;
-  }
-  if (cmdTarget) { // commander skill targeting
-    if (cmdTarget === "unit" && uid != null) { send({ a: "cmd", uid }); cmdTarget = null; refreshCmd(); return; }
-    if (cmdTarget === "cell") { const cell = scene.pickCell(e.clientX, e.clientY, false); if (cell && cell.row < 4) { send({ a: "cmd", col: cell.col, row: cell.row }); cmdTarget = null; refreshCmd(); return; } }
-    if (uid == null) { cmdTarget = null; refreshCmd(); }
     return;
   }
   if (uid != null && loadoutBench.equipFromBoard(uid)) return;
@@ -778,7 +812,7 @@ addEventListener("pointerup", (e) => {
 });
 view.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  if (!state || state.phase !== "Preparation" || scouting !== null) return;
+  if (!state || state.phase !== "Preparation" || scouting !== null || commandMedallion.aiming) return;
   const uid = uidOfVisual(scene.pickUnit(e.clientX, e.clientY)); const u = uid != null && state.you.units.find((x) => x.uid === uid);
   if (u && u.items.length) send({ a: "unequip", uid, index: u.items.length - 1 });
 });
@@ -795,7 +829,7 @@ function hoverUnit(key) {
 }
 
 function updateTip(now) {
-  if (!hoverTip || !state || drag || $("match").classList.contains("hidden") || !$("settingsPanel").classList.contains("hidden") ||
+  if (!hoverTip || !state || drag || commandMedallion.aiming || $("match").classList.contains("hidden") || !$("settingsPanel").classList.contains("hidden") ||
       cardDraw.active || state.phase === "Supply" || document.body.classList.contains("modalpick")) {
     unitInspector.hideTip();
     return;
@@ -964,34 +998,6 @@ function renderSupply() {
     + `<div class="cards">${S.entries.map(card).join("")}</div><div class="foot">Lowest HP chooses first · one reward each</div>`;
   if (mine) for (const c of el.querySelectorAll(".sc2.can")) c.onclick = () => send({ a: "supplypick", id: Number(c.dataset.id) });
 }
-let cardsOpen = false, cmdOpen = false, cmdTarget = null;
-const CMD_ACT = { Sabrina: ["Use Power of Chaos", "unit"], Misty: ["Select Hero", "unit"], Joy: ["Select ally", "unit"], Blue: ["Move trap", "cell"] };
-function refreshCmd() { $("cmdSkill")._sig = null; renderCmdSkill(); }
-function renderCmdSkill() {
-  const b = $("cmdSkill"), d = $("cmdDetails"), id = state && state.you.commander; if (!id) return;
-  const c = state.you.cmd || { used: 0 }, prep = state.phase === "Preparation";
-  const unit = (uid) => state.you.units.find((x) => x.uid === uid), nm = (u) => { const r = u && DATA.roster.find((q) => q.id === u.id); return r ? r.name : ""; };
-  const sig = JSON.stringify([id, cmdOpen, cmdTarget, c, prep, state.round, state.you.units.map((u) => [u.uid, u.col, u.row]), scouting]); if (b._sig === sig) return; b._sig = sig;
-  const cm = (DATA.rules.commanders || []).find((x) => x.id === id), act = CMD_ACT[id];
-  b.style.backgroundImage = trainerAvatar(id); b.classList.toggle("ready", id === "Sabrina" && prep && state.round >= 2 && !c.used); d.classList.toggle("hidden", !cmdOpen);
-  let status = "", dis = !prep;
-  if (id === "Sabrina") { status = state.round < 2 ? "Unlocks after Stage I-2" : c.used ? "Used (0/1)" : "1 use left"; dis = dis || state.round < 2 || !!c.used; }
-  else if (id === "Misty") status = c.water !== undefined && unit(c.water) ? "Shielded: " + nm(unit(c.water)) : "No Hero selected";
-  else if (id === "Joy") status = c.love !== undefined && unit(c.love) ? "Protecting: " + nm(unit(c.love)) : "No ally selected";
-  else if (id === "Blue") status = c.trap ? `Trap at column ${c.trap.col + 1}, row ${c.trap.row + 1}` : "Trap not placed yet";
-  else if (id === "Brock") status = state.round === 9 ? "Pick two Go Go Cards now" : "Active in Round II-3";
-  if (cmdOpen) { d.innerHTML = `<div class="ttl">Details</div><div class="it"><div class="gi" style="background-image:${trainerAvatar(id)};background-size:cover;border-radius:50%;width:52px;height:52px"></div><div><b>${id} · Commander skill</b><span>${cm ? cm.text : ""}</span><span class="cstat">${status}</span>${act ? `<button class="cact${cmdTarget ? " on" : ""}"${dis ? " disabled" : ""}>${cmdTarget ? "Click a " + (cmdTarget === "cell" ? "tile" : "Hero") + "… (Esc)" : act[0]}</button>` : ""}</div></div>`;
-    const bt = d.querySelector(".cact"); if (bt) bt.onclick = () => { cmdTarget = cmdTarget ? null : act[1]; refreshCmd(); }; }
-  // markers on the board
-  const marks = []; if (prep && scouting === null) {
-    if (c.water !== undefined && unit(c.water) && id === "Misty") { const u = unit(c.water); marks.push({ key: "water", cell: u.col === null ? { bench: benchIndex(u) } : { col: u.col, row: u.row }, color: 0x5ab4ff }); }
-    if (c.love !== undefined && unit(c.love) && id === "Joy") { const u = unit(c.love); marks.push({ key: "love", cell: u.col === null ? { bench: benchIndex(u) } : { col: u.col, row: u.row }, color: 0xff7ab8 }); }
-    if (id === "Blue" && c.trap) marks.push({ key: "trap", cell: { col: c.trap.col, row: c.trap.row }, color: 0xffa23a });
-  }
-  scene && scene.setMarks(marks);
-}
-function benchIndex(u) { const bn = state.you.units.filter((x) => x.col === null); return Math.max(0, bn.indexOf(u)); }
-
 function renderCardStack() {
   const st = $("cardStack"), det = $("cardDetails"), taken = state ? state.you.cardsTaken || [] : [];
   const sig = JSON.stringify([taken.map((c) => c.id), cardsOpen, state && state.phase]); if (st._sig === sig) return; st._sig = sig;
@@ -1092,8 +1098,7 @@ function renderDmg() {
       else renderInspector();
     }
   };
-  $("cardStack").onclick = () => { cardsOpen = !cardsOpen; cmdOpen = false; $("cardStack")._sig = null; $("cmdSkill")._sig = null; renderCardStack(); renderCmdSkill(); };
-  $("cmdSkill").onclick = () => { cmdOpen = !cmdOpen; cardsOpen = false; $("cmdSkill")._sig = null; $("cardStack")._sig = null; renderCmdSkill(); renderCardStack(); };
+  $("cardStack").onclick = () => { cardsOpen = !cardsOpen; commandMedallion.close(); renderCardStack(); };
   tool("synergies").onclick = () => openTab("synergies"); tool("damage").onclick = () => openTab("damage"); tool("equipment").onclick = () => openTab("equipment");
   tool("statistics").onclick = () => {
     toggle("statistics", $("standings2"), "hidden");

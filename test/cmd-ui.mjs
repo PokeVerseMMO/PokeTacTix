@@ -1,26 +1,71 @@
-// Needs server: PORT=8097 PREP_SECONDS=120 TEST_START_UNITS=pikachu,geodude
-import { chromium } from "/opt/npm-tools/node_modules/playwright/index.mjs";
-const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"] });
-const ok = (c, m) => { console.log(c ? "ok:" : "FAIL:", m); if (!c) process.exitCode = 1; };
-for (const [idx, name] of (process.env.ONLY ? [[2, "Misty"]] : [[0, "Blue"], [2, "Misty"], [4, "Sabrina"]])) {
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
-  await p.goto("http://localhost:8097/"); await p.waitForSelector(".cmd", { state: "attached" }); await p.evaluate((i) => document.querySelectorAll(".cmd")[i].click(), idx);
-  await p.click("#solo"); await p.waitForSelector("#shop .card:not(.empty)", { timeout: 60000 }); await p.waitForTimeout(1500);
-  ok((await p.evaluate(() => __ui.state.you.commander)) === name, "commander " + name);
-  await p.click("#cmdSkill"); await p.waitForTimeout(300);
-  const txt = await p.textContent("#cmdDetails"); ok(txt.length > 40, name + " details: " + txt.slice(0, 90));
-  if (name === "Blue") {
-    await p.click("#cmdDetails .cact"); const c = await p.evaluate(() => __ui.cell({ col: 3, row: 2 }, 0.0)); await p.mouse.click(c.x, c.y); await p.waitForFunction(() => __ui.state.you.cmd && __ui.state.you.cmd.trap, null, { timeout: 15000 }).catch(() => {});
-    ok(await p.evaluate(() => !!__ui.state.you.cmd.trap), "trap placed " + JSON.stringify(await p.evaluate(() => __ui.state.you.cmd.trap)));
-    ok(await p.evaluate(() => __scene.marks && __scene.marks.has("trap")), "trap marker in scene");
-    await p.screenshot({ path: "shots/cmd-blue.png" });
+// Run against a server with TEST_START_UNITS=pikachu,geodude and PREP_SECONDS=120.
+import assert from "node:assert/strict";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "/opt/npm-tools/node_modules/playwright/index.mjs");
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || "/opt/pw-browsers/chromium",
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const base = process.env.URL || "http://localhost:8097/";
+const wait = (page, condition, arg) => page.waitForFunction(condition, arg, { timeout: 15000 });
+
+try {
+  for (const commander of ["Blue", "Misty", "Sabrina"]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript((id) => { localStorage.cmd = id; }, commander);
+    await page.goto(base);
+    await page.locator(".cmd").first().waitFor({ state: "attached" });
+    await page.click("#solo");
+    await wait(page, (id) => window.__ui?.state?.you.commander === id && __ui.state.you.units.length > 0, commander);
+
+    const medallion = page.locator("#cmdSkill");
+    const status = page.locator("[data-command-status]");
+    const aim = page.locator("[data-command-aim]");
+    const confirm = page.getByRole("button", { name: "Confirm target" });
+    const picker = page.getByLabel("Board target");
+    await medallion.click();
+    assert((await page.locator("[data-command-description]").textContent()).length > 40);
+
+    if (commander === "Sabrina") {
+      assert.equal(await status.textContent(), "Round 2 unlock");
+      assert(await aim.isDisabled());
+    } else {
+      assert.equal(await status.textContent(), "Ready");
+      await aim.click();
+      assert(await confirm.isDisabled());
+
+      if (commander === "Blue") {
+        const cell = await page.evaluate(() => __ui.cell({ col: 3, row: 2 }, 0));
+        await page.mouse.click(cell.x, cell.y);
+        assert.equal(await picker.inputValue(), "3,2");
+        assert.deepEqual(await page.evaluate(() => __ui.state.you.cmd.trap), undefined);
+        await page.keyboard.press("Escape");
+        assert(await confirm.isHidden());
+        assert.equal(await status.textContent(), "Ready");
+        await medallion.click();
+        await aim.click();
+        await picker.selectOption("3,2");
+        await confirm.click();
+        await wait(page, () => __ui.state.you.cmd.trap?.col === 3 && __ui.state.you.cmd.trap.row === 2);
+        assert.equal(await status.textContent(), "Trap placed");
+        assert(await page.evaluate(() => __scene.marks.has("trap")));
+      } else {
+        const uid = await page.evaluate(() => __ui.state.you.units[0].uid);
+        await picker.selectOption(String(uid));
+        assert.equal(await page.evaluate(() => __ui.state.you.cmd.water), undefined);
+        await confirm.click();
+        await wait(page, (id) => __ui.state.you.cmd.water === id, uid);
+        assert.equal(await status.textContent(), "Shield assigned");
+        assert(await page.evaluate(() => __scene.marks.has("water")));
+      }
+    }
+    assert.deepEqual(errors, []);
+    if (process.env.CMD_SHOTS) await page.screenshot({ path: `${process.env.CMD_SHOTS}/cmd-${commander.toLowerCase()}.png` });
+    console.log(`ok: ${commander} inspection and skill state`);
+    await page.close();
   }
-  if (name === "Misty") {
-    await p.click("#cmdDetails .cact"); const u = await p.evaluate(() => { const x = __ui.state.you.units[0]; return __ui.cell(x.col === null ? { bench: 0 } : { col: x.col, row: x.row }, 0.9); }); await p.mouse.click(u.x, u.y); await p.waitForFunction(() => __ui.state.you.cmd && __ui.state.you.cmd.water !== undefined, null, { timeout: 15000 }).catch(() => {});
-    ok(await p.evaluate(() => __ui.state.you.cmd.water !== undefined), "water shield hero selected");
-    await p.screenshot({ path: "shots/cmd-misty.png" });
-  }
-  if (name === "Sabrina") ok(await p.evaluate(() => document.querySelector("#cmdDetails .cact").disabled), "Sabrina locked in round 1");
-  ok(errs.length === 0, name + " no errors " + errs.join("|").slice(0, 200)); await p.close();
+} finally {
+  await browser.close();
 }
-await b.close();
