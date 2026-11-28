@@ -707,21 +707,6 @@
   .synergy-tile.flash { animation: none; }
 }
 
-#match > #inspector {
-  top: 170px;
-  border: 1px solid var(--line);
-  border-image: none;
-  border-radius: 5px;
-  padding: 15px 16px;
-  background: var(--glass);
-  box-shadow: var(--panel-shadow);
-  opacity: 1;
-}
-
-#match > #inspector .x { right: 4px; top: 3px; }
-#inspector .stats { padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
-#inspector .abil { margin-block: 8px; }
-
 .lpanel, #supplyPanel, #cardDetails, #cmdDetails, #scoutPanel {
   background: var(--glass);
   border: 1px solid var(--line);
@@ -738,7 +723,6 @@
 #supplyPanel .sc2 { background: var(--score-raised); }
 #cmdSkill { border-color: var(--phase-color); box-shadow: 0 0 0 2px var(--score-raised); }
 #scoutBar { top: 169px; background: var(--glass); border-color: #8cd6ef; box-shadow: var(--panel-shadow); }
-#tip { padding: 10px 12px; background: var(--glass); border: 1px solid var(--line); border-image: none; border-radius: 8px; box-shadow: var(--panel-shadow); }
 
 /* The shop stays available during combat in a shorter dock. */
 #tray {

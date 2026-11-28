@@ -109,24 +109,6 @@ img{-webkit-user-drag:none;pointer-events:none}
 .pl.dead{filter:grayscale(1) brightness(.55);opacity:.7}
 .pl.hit{animation:plhit .5s}@keyframes plhit{30%{transform:translateX(-5px);filter:brightness(1.6)}}
 /* inspector: nine-slice panel that grows with its content, docked left of the standings so it never touches the shop */
-#inspector{position:absolute;right:268px;top:106px;width:440px;border:solid transparent;border-width:22px 24px;border-image:url(art/ui/hud/inspector.png) 44 48 fill/22px 24px stretch;padding:0;transition:transform .25s cubic-bezier(.2,.9,.3,1.1),opacity .2s}
-#inspector.dockL{right:auto;left:262px}
-#inspector.closed{transform:translateX(40px) scale(.96);opacity:0;pointer-events:none}
-#inspector .top{display:grid;grid-template-columns:100px 1fr;gap:12px}
-#inspector .pt{width:100px;height:118px;border-radius:10px;background-size:cover;background-position:center top;position:relative;box-shadow:0 0 0 3px var(--rc),0 0 14px var(--rc)}
-#inspector .pt .st{position:absolute;bottom:3px;left:0;right:0;text-align:center;color:#ffd84a;font-size:20px;text-shadow:0 1px 3px #000;letter-spacing:1px}
-#inspector h4{margin:0;font-size:20px;color:#fff;display:flex;align-items:baseline;gap:8px}#inspector h4 small{font-size:12px;font-weight:700;color:var(--rc)}
-#inspector .tags{display:flex;gap:14px;align-items:center;font-size:13px;margin:4px 0 6px;padding-bottom:6px;border-bottom:1px solid rgba(240,198,96,.3)}
-#inspector .tags span{display:flex;align-items:center;gap:5px}.tags .emb,.tags .ric{width:26px;height:26px}
-#inspector .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 6px;font-size:14px}
-#inspector .stats span{display:flex;align-items:center;gap:5px;color:#c6d0f0}.stats b{color:#fff;margin-left:auto}.stats img{width:24px;height:24px;object-fit:contain}.stats .gl{text-align:left;font-style:normal;font-weight:800;color:#e9c46a;font-size:12px;min-width:20px}
-#inspector .abil{display:flex;gap:10px;margin-top:6px;align-items:flex-start}
-#inspector .abil .ico{width:56px;height:56px;flex:none;border-radius:8px;object-fit:cover;box-shadow:0 0 0 2px #e9c46a,0 3px 6px #0008}
-#inspector .abil b{color:#ffd678;font-size:15px}#inspector .abil div{font-size:12.5px;line-height:1.3;color:#dbe3ff}
-#inspector .foot{display:flex;align-items:center;gap:8px;margin-top:6px}
-#inspector .slots{display:flex;gap:6px}.slot{width:30px;height:30px;border-radius:7px;border:2px dashed #596b9f;background:rgba(5,10,28,.6);font-size:10px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1;overflow:hidden;color:#fff;cursor:pointer}.slot.fill{border-style:solid}
-#inspector .sell{margin-left:auto;width:120px;height:40px;font-size:17px}#inspector .sell em{font-size:14px}
-#inspector .x{position:absolute;right:-6px;top:-8px;background:none;border:none;padding:0 4px;font-size:18px;color:#9fb0e0;cursor:pointer}
 #sellZone{position:absolute;left:50%;bottom:236px;transform:translateX(-50%);padding:12px 40px;border-radius:14px;background:rgba(160,40,40,.6);border:2px dashed #ffb0b0;font-weight:800;font-size:20px;letter-spacing:2px}
 #sellZone.over{background:rgba(220,60,60,.85)}
 /* banners */
@@ -156,10 +138,7 @@ img{-webkit-user-drag:none;pointer-events:none}
 .card.empty{cursor:default;animation:none;filter:none;opacity:.55;background:rgba(5,10,28,.45);border:2px dashed rgba(240,198,96,.28);border-radius:14px;height:160px;margin-top:0;align-self:center}.card.empty:hover{transform:none;filter:none}
 @keyframes cardIn{from{transform:rotateY(90deg) scale(.9);opacity:0}}
 .card.deny{animation:shake .3s}
-#tip{position:absolute;pointer-events:none!important;background:url(art/ui/hud/tooltip.png) 0 0/100% 100% no-repeat;border:solid transparent;border-width:14px 18px;border-image:url(art/ui/hud/tooltip.png) 36 fill/14px 18px stretch;font-size:13px;max-width:310px;z-index:9}
-body.inspecting #tip{display:none!important}
 #rankBox b{color:#ffd678}
-.tipico{width:48px;height:48px;border-radius:7px;object-fit:cover;box-shadow:0 0 0 2px #e9c46a;display:block}
 
 /* left toolbar + two-column synergy panel (latest mockup) */
 #toolbar{position:absolute;left:8px;top:86px;width:70px;padding:12px 0 14px;display:flex;flex-direction:column;align-items:center;gap:10px;border-radius:22px;background:linear-gradient(#141c3e,#0b1230);box-shadow:0 0 0 2px #e0b858,inset 0 0 0 2px #05091c,0 6px 16px #0009}
@@ -174,7 +153,6 @@ body.inspecting #tip{display:none!important}
 @keyframes ebub{0%{opacity:0;margin-top:10px}10%{opacity:1;margin-top:0}85%{opacity:1}100%{opacity:0;margin-top:-14px}}
 .emb.tb{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8 0,var(--tc) 55%,#0006 100%);border:2px solid #f0c660;color:#fff;font:700 12px sans-serif;text-shadow:0 1px 2px #000;background-size:auto!important}
 
-#inspector .evo{margin:6px 0 2px;display:flex;flex-wrap:wrap;gap:6px;font-size:12px;opacity:.9}#inspector .evo .wbtn{min-width:0;padding:4px 10px;height:auto}
 /* tier colours: 1 white, 2 green, 3 blue, 4 purple, 5 gold */
 .card.t1{--tc:#e8edf5;--tb:#3a4256}.card.t2{--tc:#58e070;--tb:#123d1f}.card.t3{--tc:#4aa8ff;--tb:#0f2f5e}.card.t4{--tc:#b25cff;--tb:#341354}.card.t5{--tc:#ffc83a;--tb:#5a3d06}
 .card[class*=" t"] .pic{background-color:var(--tb);box-shadow:inset 0 0 0 2px var(--tc),inset 0 0 22px color-mix(in srgb,var(--tc) 55%,transparent)}
@@ -244,12 +222,7 @@ body.inspecting #tip{display:none!important}
 
 .lm-stage canvas{height:450px;width:350px}
 
-/* item icons (pokesprite 32px pixel art) */
-.slot.fill img{width:24px;height:24px;image-rendering:pixelated;display:block;margin:auto}
 
-/* click-to-place: the inspector must not swallow clicks meant for the hexes behind it */
-#match>#inspector{pointer-events:none;opacity:.78}
-#inspector button,#inspector [data-stone]{pointer-events:auto}
 
 /* left info panels: damage meter + bag (heroes and their items) */
 .lpanel{position:absolute;left:90px;top:72px;width:380px;max-height:calc(100% - 200px);overflow:hidden;color:#e8eef5;background:rgba(36,52,64,.96);border:1px solid #4a6275;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:4}
@@ -272,7 +245,6 @@ body.inspecting #tip{display:none!important}
 #rIcons .ri.cur{border-color:#ffd34e;box-shadow:0 0 10px #ffd34eaa,0 3px 6px #0008}#rIcons .ri.cur img{opacity:1}
 #rIcons .ri.creep{border-color:#4f9a58}#rIcons .ri.boss{border-color:#c0566e}
 #rIcons .ri small{position:absolute;bottom:-9px;left:0;right:0;text-align:center;font-size:9px;color:#dfe8ff;text-shadow:0 1px 2px #000}
-#match>#inspector.closed{opacity:0;visibility:hidden}
 
 #pickPanel{position:absolute;left:92px;top:84px;width:380px;z-index:8;pointer-events:auto}
 #pickPanel .cap{display:inline-block;margin:0 0 6px;padding:5px 16px;border:2px solid #e9c46a;border-radius:6px;background:rgba(10,14,34,.92);color:#fff;font-weight:800;font-size:16px;box-shadow:0 0 12px #ffd34e66}
@@ -290,8 +262,7 @@ body.inspecting #tip{display:none!important}
 #blessPanel .opt:hover{transform:translateX(6px);filter:brightness(1.25)}
 #blessPanel .opt .ic{width:58px;height:58px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #ff9de2,0 0 14px #ff9de2;background:#0b1230}#blessPanel .opt .ic .emb{width:46px;height:46px}
 #blessPanel .opt b{font-size:18px;display:block}#blessPanel .opt span{font-size:12.5px;color:#d5def8;line-height:1.25;display:block}
-#inspector .bless{margin:6px 0 0;font-size:13px;color:#ffd8f4;display:flex;align-items:center;gap:6px}#inspector .bless .emb{width:22px;height:22px}
-body.modalpick #synergies,body.modalpick #synDetail,body.modalpick #dmgPanel,body.modalpick #bagPanel{visibility:hidden}
+body.modalpick #synergies,body.modalpick #synDetail,body.modalpick #dmgPanel,body.modalpick #bagPanel,body.modalpick #inspector{visibility:hidden}
 
 body.supplying #synergies,body.supplying #synDetail,body.supplying #dmgPanel,body.supplying #bagPanel,body.supplying #inspector{visibility:hidden}
 #supplyPanel{position:absolute;left:50%;top:110px;transform:translateX(-50%);width:760px;padding:12px 16px 10px;background:linear-gradient(rgba(14,20,52,.95),rgba(8,12,34,.95));border:2px solid #c9a24f;border-radius:16px;box-shadow:0 10px 30px #000b;z-index:12;pointer-events:auto}

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=5"><link rel="stylesheet" href="interface.css?v=10"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=6"><link rel="stylesheet" href="interface.css?v=11"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -140,7 +140,56 @@
       <div class="loadout-effects" aria-hidden="true"></div>
     </section>
     <section id="standings2" aria-labelledby="standingsHeading"><h2 id="standingsHeading">Standings</h2><div id="standingRows"></div></section>
-    <div id="inspector" class="closed"></div>
+    <section id="inspector" class="dossier closed" aria-labelledby="dossierName">
+      <header class="dossier-head">
+        <div class="dossier-portrait"><img alt="" draggable="false" data-dossier-portrait></div>
+        <div class="dossier-identity">
+          <div class="dossier-name-row"><h2 id="dossierName"></h2><span data-dossier-stars></span></div>
+          <div class="dossier-tags" data-dossier-tags></div>
+          <div class="dossier-blessing" data-dossier-blessing hidden></div>
+        </div>
+        <button type="button" class="dossier-close" data-dossier-action="close" aria-label="Close inspector">×</button>
+      </header>
+      <div class="dossier-tabs" role="tablist" aria-label="Unit information">
+        <button type="button" role="tab" id="dossierStatsTab" aria-controls="dossierStats" aria-selected="true">Stats</button>
+        <button type="button" role="tab" id="dossierAbilityTab" aria-controls="dossierAbility" aria-selected="false" tabindex="-1">Abilities</button>
+        <button type="button" role="tab" id="dossierItemsTab" aria-controls="dossierItems" aria-selected="false" tabindex="-1">Held items</button>
+      </div>
+      <div class="dossier-content">
+        <div id="dossierStats" role="tabpanel" aria-labelledby="dossierStatsTab" tabindex="0">
+          <h3>Stats</h3>
+          <dl class="dossier-stats" data-dossier-stats></dl>
+          <p class="dossier-note">Before combat bonuses</p>
+        </div>
+        <div id="dossierAbility" role="tabpanel" aria-labelledby="dossierAbilityTab" tabindex="0" hidden>
+          <h3>Ability</h3>
+          <div class="dossier-move">
+            <div class="dossier-move-icon" data-dossier-move-icon></div>
+            <div><strong data-dossier-ability></strong><p data-dossier-description></p></div>
+          </div>
+          <div class="dossier-mana" data-dossier-mana>
+            <span>Starting mana</span><strong data-dossier-mana-value></strong><span class="dossier-mana-track" aria-hidden="true"><i></i></span>
+          </div>
+          <div class="dossier-evolution" data-dossier-evolution hidden></div>
+        </div>
+        <div id="dossierItems" role="tabpanel" aria-labelledby="dossierItemsTab" tabindex="0" hidden>
+          <h3>Held items <span class="dossier-count" data-dossier-count></span></h3>
+          <div class="dossier-slots" role="group" aria-label="Held-item slots">
+            <button type="button" data-dossier-slot="0"></button>
+            <button type="button" data-dossier-slot="1"></button>
+            <button type="button" data-dossier-slot="2"></button>
+          </div>
+          <div class="dossier-item-copy" aria-live="polite">
+            <strong data-dossier-item></strong><span data-dossier-rarity></span><p data-dossier-item-effect></p>
+          </div>
+          <button type="button" class="dossier-return" data-dossier-action="unequip" hidden>Return to bag</button>
+        </div>
+      </div>
+      <footer class="dossier-footer">
+        <span data-dossier-location></span>
+        <button type="button" class="sell" data-dossier-action="sell"><span>Sell</span><span class="dossier-value"><img alt="" src="art/ui/icons/gold.png"><b data-dossier-value></b></span></button>
+      </footer>
+    </section>
     <div id="sellZone" class="hidden">Drop here to sell</div>
     <div id="banner"></div>
     <div id="duelCue" hidden aria-hidden="true">
@@ -178,7 +227,12 @@
       <div id="trayRight"><button id="lock" class="rbtn dark" title="Lock shop (L)" aria-label="Lock shop" aria-pressed="false"><span class="lk" aria-hidden="true">&#128275;</span></button><button id="ready" class="wbtn gold"><span>Ready</span></button></div>
     </div>
     <div id="shopEffects" aria-hidden="true"></div>
-    <div id="tip" class="hidden"></div>
+    <div id="tip" class="dossier-tooltip" role="tooltip" hidden>
+      <div class="dossier-tip-head"><span data-dossier-tip-icon></span><strong data-dossier-tip-name></strong><small data-dossier-tip-stars></small></div>
+      <p class="dossier-tip-tags" data-dossier-tip-tags></p>
+      <div class="dossier-tip-values" data-dossier-tip-values></div>
+      <p class="dossier-tip-ability" data-dossier-tip-ability></p>
+    </div>
   </section>
   <section id="settingsPanel" class="screen hidden" aria-label="Settings"><div class="menuPanel narrow">
     <h2>Settings</h2>
@@ -227,6 +281,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=13"></script>
+<script type="module" src="client.js?v=14"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>
