@@ -3,11 +3,17 @@ import * as THREE from "./vendor/three.module.min.js";
 import { buildArena, boardXZ, benchXZ, BENCH_TOP, COLS, ROWS, BENCH, R } from "./arena.js";
 import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js";
 import { UnitVisual, Effects, uiTex, measureSprite } from "./units.js?v=2";
-import { CombatFeedback } from "./combat-feedback.js";
+import { CombatFeedback } from "./combat-feedback.js?v=2";
 import { styleOf, artPath, ART } from "./art.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 const TRAINER_LOADER = new GLTFLoader(), MOTION_CACHE = new Map();
 const TERRACE_ROWS = [boardXZ(0, 0).z, boardXZ(0, ROWS - 1).z];
+const WEATHER_FX = {
+  sun: ["Sun", "rgba(255,170,40,.16)"],
+  rain: ["Rain", "rgba(60,110,200,.20)"],
+  sandstorm: ["Sandstorm", "rgba(190,150,70,.22)"],
+  snow: ["Snow", "rgba(210,235,255,.18)"],
+};
 
 function benchMarkTexture(engraving) {
   const canvas = document.createElement("canvas");
@@ -310,14 +316,15 @@ export class Scene3D {
         this.fx.burst(c, 0xff2a55, 40, 4.5); this.fx.ring(v.worldPos(0.1), 0xff2a55, 4.5); this.shake(0.3); this.feedback?.number(v.worldPos(4.6), key, "callout", "", "Gigantamax!");
       } else { v.giantT = 1; this.fx.burst(c, 0xff7a9a, 22, 3); this.fx.ring(v.worldPos(0.1), 0xff7a9a, 2.5); }
     }
-    else if (kind === "weather") this.setWeatherFx(data.name);
     else if (kind === "buff" && v) this.fx.burst(v.worldPos(1.0), data.name === "control" ? 0xff6bd6 : 0xffd66b, 16, 2);
   }
   setWeatherFx(name) {
-    const T = { sun: "rgba(255,170,40,.16)", rain: "rgba(60,110,200,.20)", sandstorm: "rgba(190,150,70,.22)", snow: "rgba(210,235,255,.18)" };
-    let el = document.getElementById("weatherTint");
-    if (!el) { el = document.createElement("div"); el.id = "weatherTint"; el.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:4;transition:background .6s;font:700 14px system-ui;color:#fff;text-shadow:0 1px 3px #000;text-align:center;padding-top:64px"; document.body.appendChild(el); }
-    const on = name && name !== "none"; el.style.background = on ? T[name] ?? "transparent" : "transparent"; el.textContent = on ? "Weather: " + name.toUpperCase() : "";
+    const weather = WEATHER_FX[name];
+    const indicator = document.getElementById("combatWeather");
+    const label = weather ? "Weather · " + weather[0] : "";
+    if (indicator && indicator.textContent !== label) indicator.textContent = label;
+    const tint = document.getElementById("weatherTint");
+    if (tint) tint.style.backgroundColor = weather?.[1] ?? "transparent";
   }
   // Showdown-style move art by the attacker's type (art/fx).
   moveFx(v, tg, big) {

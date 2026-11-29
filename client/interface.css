@@ -431,6 +431,22 @@
 }
 #timerPrevious { visibility: hidden; }
 
+#combatWait {
+  justify-self: start;
+  margin-left: 8px;
+  pointer-events: none;
+}
+#combatWait:not(:empty), #combatWeather:not(:empty) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--score-surface);
+  color: var(--champagne);
+  font-size: 14px;
+  font-weight: 700;
+}
+#combatWeather { white-space: nowrap; }
+
 #topRight { top: 12px; right: 23px; height: 56px; gap: 6px; }
 #topRight .hudbox {
   height: 39px;
@@ -641,8 +657,8 @@
   box-shadow: var(--panel-shadow);
 }
 
-#pickPanel .opt, #blessPanel .opt { background: var(--glass); border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: var(--panel-shadow); }
 
+#blessPanel .opt { background: var(--glass); border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: var(--panel-shadow); }
 /* The shop stays available during combat in a shorter dock. */
 #tray {
   bottom: 10px;

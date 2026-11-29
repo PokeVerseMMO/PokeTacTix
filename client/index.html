@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=14"><link rel="stylesheet" href="interface.css?v=19"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=16"><link rel="stylesheet" href="interface.css?v=21"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="equipment-rewards.css"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
 <body>
 <canvas id="view"></canvas>
+<div id="weatherTint" aria-hidden="true"></div>
 <div id="numbers"></div>
 <div id="stage">
   <!-- MENU -->
@@ -133,8 +134,12 @@
   <!-- MATCH HUD -->
   <section id="match" class="screen hidden">
     <div id="topBar">
-      <div id="matchPhase"><div id="round" class="tb"></div><div id="phase" class="tb">Preparation</div></div>
+      <div id="matchPhase">
+        <div id="round" class="tb"></div><div id="phase" class="tb">Preparation</div>
+        <div id="combatWeather" role="status"></div>
+      </div>
       <div id="timerWrap" role="timer" aria-label="Time remaining in seconds"><span id="timer">…</span><span id="timerPrevious" aria-hidden="true"></span></div>
+      <div id="combatWait" role="status"></div>
     </div>
     <section id="roundStrip" aria-label="Round timeline" hidden>
       <div class="route-prep" hidden>
@@ -177,7 +182,42 @@
       <p id="synEmpty">Deploy Pokémon to activate bonuses.</p>
     </section>
     <div id="emoteBubble" class="hidden"></div>
-    <section id="synDetail" class="hidden" aria-labelledby="synDetailTitle"></section><div id="pickPanel" class="hidden"></div><div id="blessPanel" class="hidden"></div>
+    <section id="synDetail" class="hidden" aria-labelledby="synDetailTitle"></section>
+    <button id="teamLensPending" class="hidden" type="button" aria-controls="teamLens" aria-expanded="false">Rewards</button>
+    <section id="teamLens" class="hidden" role="dialog" aria-modal="true" aria-labelledby="teamLensTitle">
+      <div class="lens-shell">
+        <header class="lens-head">
+          <div><h2 id="teamLensTitle" tabindex="-1">Equipment rewards</h2><p data-lens-subtitle></p></div>
+          <div class="lens-controls">
+            <button type="button" data-lens-close>Back to board</button>
+          </div>
+        </header>
+        <div class="lens-equipment">
+          <div class="lens-pair" role="group" aria-label="Side-by-side equipment comparison">
+            <article class="lens-item-detail" data-lens-feature>
+              <div class="lens-media" aria-hidden="true"><img class="lens-plate" alt="" hidden><img class="lens-icon" alt="" hidden></div>
+              <div class="lens-item-copy"><p data-lens-kind></p><h3></h3><p data-lens-effect></p></div>
+            </article>
+            <article class="lens-item-detail" data-lens-compare>
+              <div class="lens-media" aria-hidden="true"><img class="lens-plate" alt="" hidden><img class="lens-icon" alt="" hidden></div>
+              <div class="lens-item-copy"><label>Compare with <select data-lens-reference></select></label><h3></h3><p data-lens-effect></p></div>
+            </article>
+          </div>
+          <div class="lens-items" role="group" aria-label="Equipment rewards"></div>
+        </div>
+        <footer class="lens-footer">
+          <p data-lens-status role="status"></p>
+          <button class="lens-primary" type="button" data-lens-confirm></button>
+        </footer>
+      </div>
+      <template class="lens-item-template">
+        <button type="button" class="lens-choice" aria-pressed="false">
+          <span class="lens-media" aria-hidden="true"><img class="lens-plate" alt="" hidden><img class="lens-icon" alt="" hidden></span>
+          <span class="lens-choice-copy"><strong></strong><small></small></span>
+        </button>
+      </template>
+    </section>
+    <div id="blessPanel" class="hidden"></div>
     <section id="supplyPanel" class="hidden" aria-labelledby="vaultHeading">
       <div class="vault-shell">
         <header class="vault-head">
@@ -411,7 +451,6 @@
         <button type="button" class="sell" data-dossier-action="sell"><span>Sell</span><span class="dossier-value"><img alt="" src="art/ui/icons/gold.png"><b data-dossier-value></b></span></button>
       </footer>
     </section>
-    <div id="sellZone" class="hidden">Drop here to sell</div>
     <div id="banner"></div>
     <div id="duelCue" hidden aria-hidden="true">
       <div class="duel-shell">
@@ -435,7 +474,7 @@
       </div>
     </div>
     <div id="duelAnnouncement" class="duel-sr" role="status" aria-live="polite"></div>
-    <div id="msg" class="msg"></div>
+    <div id="msg" class="msg" role="status"></div>
     <div id="tray">
       <div id="trayLeft">
         <button id="xp" class="rbtn blue"><span>Buy XP</span><em><img src="art/ui/icons/gold.png" alt=""><span id="xpCost">1</span></em></button>
@@ -444,6 +483,7 @@
       <section id="shopWrap" aria-labelledby="shopHeading">
         <header class="shop-heading"><h2 id="shopHeading">Shop</h2><span id="shopReceipt" role="status"></span><span id="shopBenchCount"></span></header>
         <div id="shop"></div>
+        <div id="sellZone" class="hidden">Drop here to sell</div>
       </section>
       <div id="trayRight"><button id="lock" class="rbtn dark" title="Lock shop (L)" aria-label="Lock shop" aria-pressed="false"><span class="lk" aria-hidden="true">&#128275;</span></button><button id="ready" class="wbtn gold"><span>Ready</span></button></div>
     </div>
@@ -487,7 +527,7 @@
         <div class="finals-actions">
           <button type="button" id="finalsYourFinish">Your finish</button>
           <button type="button" id="finalsReplay">Replay ceremony</button>
-          <button type="button" id="again" class="gold">Play again</button>
+          <button type="button" id="again" class="gold">Return to Lobby</button>
         </div>
       </footer>
       <p id="finalsAnnouncement" class="finals-sr" role="status" aria-live="polite"></p>
@@ -502,6 +542,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=23"></script>
+<script type="module" src="client.js?v=26"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

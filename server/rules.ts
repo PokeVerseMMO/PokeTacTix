@@ -375,7 +375,10 @@ export function act(m: Match, p: Player, action: Action): Result {
     case "transfer": { const a = p.units.find((x) => x.uid === action.from), b = p.units.find((x) => x.uid === action.to), i = p.items.indexOf("blessing_transfer"); if (i < 0) return fail("You need a Blessing Transfer."); if (!a?.blessing || !b || b.blessing || a === b) return fail("Pick a blessed Pokémon and an unblessed target."); b.blessing = a.blessing; delete a.blessing; p.items.splice(i, 1); return ok(); }
     case "pick": { const o = p.picks?.[0]; if (!o || !o.includes(action.item)) return fail("Nothing to pick."); p.items.push(action.item); p.picks!.shift(); return ok(); }
     case "lock": p.shopLocked = !p.shopLocked; return ok();
-    case "ready": p.ready = true; return ok();
+    case "ready":
+      if (p.picks?.length) return fail("Choose your equipment rewards before starting combat.");
+      p.ready = true;
+      return ok();
     case "evolve": return evolve(p, action.uid, action.stone);
     case "reroll": {
       if (p.shopLocked) return fail("Unlock the shop before refreshing.");

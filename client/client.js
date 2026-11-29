@@ -1,5 +1,5 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=5";
+import { Scene3D } from "./scene.js?v=6";
 import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
@@ -15,6 +15,7 @@ import { createRivalRail } from "./rival-rail.js";
 import { createAceSpotlight } from "./ace-spotlight.js";
 import { createCommandMedallion } from "./command-medallion.js";
 import { createSpotlightVault } from "./spotlight-vault.js";
+import { createEquipmentRewards } from "./equipment-rewards.js";
 import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
 import { createArenaCall } from "./arena-call.js";
@@ -54,11 +55,17 @@ const show = (id) => {
   if (id !== "match") {
     cardDraw.update(null);
     spotlightVault.clear();
+    equipmentRewards.clear();
+    $("blessPanel").classList.add("hidden");
+    $("blessPanel")._sig = "";
+    document.body.classList.remove("modalpick");
     arenaRoute.clear();
     cardsOpen = false;
     commandMedallion.clear();
     shopShowcase.clear();
     duelBanners.clear();
+    $("combatWait").textContent = "";
+    scene?.setWeatherFx(null);
     const tool = document.querySelector('[data-tool="equipment"]');
     tool.classList.remove("on");
     tool.setAttribute("aria-expanded", "false");
@@ -277,6 +284,8 @@ function onMessage(m) {
     refreshHud();
     cardDraw.update(m);
     spotlightVault.update(m);
+    equipmentRewards.update(m, cardDraw.active);
+    renderBless();
     loadoutBench.update(m);
     if (m.phase === "Combat" && combat?.done && scouting === null && !duelCue.hidden) duelBanners.update(duelMatchup(combat.m));
     if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase"); }
@@ -326,6 +335,23 @@ const spotlightVault = createSpotlightVault($("supplyPanel"), {
   send: sendIfConnected,
   canFocus: () => $("settingsPanel").classList.contains("hidden"),
 });
+const equipmentRewards = createEquipmentRewards($("teamLens"), $("teamLensPending"), {
+  item: (key) => DATA?.itemBy[key],
+  art: artPath,
+  pretty: prettyName,
+  send: sendIfConnected,
+  canFocus: () => $("settingsPanel").classList.contains("hidden") && !cardDraw.active,
+  fallbackFocus: () => $("ready").disabled ? $("settings") : $("ready"),
+  notify(text) { $("msg").textContent = text; },
+  onVisibility(open) {
+    if (open) {
+      drag = hoverTip = null;
+      unitInspector.hideTip();
+    }
+    renderBless();
+    syncCommandMedallion();
+  },
+});
 let cardsOpen = false;
 const commandMedallion = createCommandMedallion($("commandMedallion"), $("commandTarget"), {
   definition: (id) => DATA.rules.commanders.find((trainer) => trainer.id === id),
@@ -346,7 +372,7 @@ const commandMedallion = createCommandMedallion($("commandMedallion"), $("comman
 
 function syncCommandMedallion() {
   const snapshot = $("match").classList.contains("hidden") ? null : state;
-  const picking = snapshot?.phase === "Preparation" && (snapshot.you.card || snapshot.you.bless || snapshot.you.picks);
+  const picking = snapshot?.phase === "Preparation" && (snapshot.you.card || snapshot.you.bless || equipmentRewards.active);
   commandMedallion.update(snapshot, scouting !== null || snapshot?.phase === "Supply" || Boolean(picking) ||
     !$("settingsPanel").classList.contains("hidden"));
 }
@@ -367,9 +393,21 @@ const loadoutBench = createLoadoutBench($("bagPanel"), {
 $("reroll").onclick = () => { const r = $("reroll"); r.classList.remove("spin"); void r.offsetWidth; r.classList.add("spin"); send({ a: "reroll" }); };
 $("xp").onclick = () => send({ a: "xp" });
 $("lock").onclick = () => send({ a: "lock" });
-$("ready").onclick = () => send({ a: "ready" });
+function requestReady() {
+  if (state?.phase !== "Preparation" || state.you.eliminated || state.you.ready || cardDraw.active || equipmentRewards.active) return;
+  if (state.you.picks?.length) {
+    equipmentRewards.open();
+    return;
+  }
+  send({ a: "ready" });
+}
+$("ready").onclick = requestReady;
+$("ready").addEventListener("keydown", (e) => {
+  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+});
 addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || $("match").classList.contains("hidden") || cardDraw.active || state?.phase === "Supply" || e.target.tagName === "INPUT" ||
+  if (e.defaultPrevented || $("match").classList.contains("hidden") || cardDraw.active || equipmentRewards.active || state?.phase === "Supply" ||
+      e.target.closest?.("#teamLens, #teamLensPending") || e.target.tagName === "INPUT" ||
       !$("settingsPanel").classList.contains("hidden")) return;
   if (e.key === "Escape" && arenaRoute.dismiss(true)) { e.preventDefault(); return; }
   if (e.target.closest?.("#roundStrip")) return;
@@ -382,7 +420,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "r" || e.key === "R") send({ a: "reroll" }); // D is for walking (WASD)
   if (e.key === "f" || e.key === "F") send({ a: "xp" });
   if (e.key === "l" || e.key === "L") send({ a: "lock" });
-  if (e.key === "Enter" && !e.target.closest?.("button, select, #inspector, #dmgPanel")) send({ a: "ready" });
+  if (e.key === "Enter" && !e.repeat && !e.target.closest?.("button, select, #inspector, #dmgPanel")) requestReady();
   if (e.key === "Escape" && e.target.closest?.("#inspector")) { closeInspector(); return; }
   if (e.key === "Escape" && synOpen) {
     const detail = $("synDetail");
@@ -478,9 +516,26 @@ function traitInfo(counts) {
   }
   return rows.sort((a, b) => b.tier - a.tier || b.n - a.n);
 }
+function renderMatchProgress() {
+  const { phase, round, you } = state;
+  const waiting = phase === "Combat" && !you.eliminated && scouting === null &&
+    combat?.done && combat.m.round === round;
+  const status = $("combatWait");
+  const message = waiting ? "Waiting for other battles" : "";
+  if (status.textContent !== message) status.textContent = message;
+
+  const ready = $("ready");
+  ready.disabled = phase !== "Preparation" || you.eliminated || you.ready;
+  ready.firstElementChild.textContent = you.eliminated ? "Eliminated"
+    : phase === "Combat" ? (waiting ? "Battle ended" : "In battle")
+    : phase === "Supply" ? "Drafting"
+    : you.ready ? "Waiting…"
+    : you.picks?.length ? "Choose reward" : "Ready";
+  ready.classList.toggle("sel", !!you.ready);
+}
 function refreshHud() {
   if (!state) return;
-  const y = state.you, prep = state.phase === "Preparation" && !y.eliminated, live = state.phase !== "Finished" && !y.eliminated;
+  const y = state.you, live = state.phase !== "Finished" && !y.eliminated;
   $("match").dataset.phase = state.phase.toLowerCase();
   $("round").textContent = `Round ${state.round}` + (state.npc ? (state.npc.boss ? " · Boss" : " · Wild") : "");
   $("phase").textContent = state.phase;
@@ -493,18 +548,16 @@ function refreshHud() {
   $("lock").querySelector("span").innerHTML = y.shopLocked ? "&#128274;" : "&#128275;"; $("lock").classList.toggle("sel", y.shopLocked);
   $("lock").setAttribute("aria-pressed", String(y.shopLocked));
   $("lock").classList.toggle("goldr", y.shopLocked); $("lock").classList.toggle("dark", !y.shopLocked);
-  $("ready").disabled = !prep || y.ready;
-  $("ready").firstElementChild.textContent = y.eliminated ? "Eliminated" : state.phase === "Combat" ? "In battle" : state.phase === "Supply" ? "Drafting" : y.ready ? "Waiting…" : "Ready";
-  $("ready").classList.toggle("sel", !!y.ready);
   shopShowcase.update(state);
   renderSynergyGrid(y.traits || {});
   syncScoutView();
+  renderMatchProgress();
   syncArenaRoute();
   syncCommandMedallion();
   { const c = $("xpCost"); if (c) { c.textContent = DATA.rules.xpBuyGold ?? 1; $("xp").title = `Buy ${DATA.rules.xpBuyAmount ?? 1} XP (F)`; } }
   renderInspector();
   if (synOpen) renderSynDetail();
-  $("msg").textContent = state.message || (state.phase === "Preparation" && y.reward ? y.reward : "") || (y.eliminated ? "You were eliminated — waiting for the match to end." : "");
+  $("msg").textContent = state.message || (y.eliminated ? "You were eliminated — waiting for the match to end." : "");
 }
 function syncArenaRoute() {
   const opponent = scouting === null && state.players.find((player) => player.seat === state.opponent)?.name;
@@ -554,7 +607,7 @@ function renderInspector() {
 function makeCombat(m, spectate) {
   const units = {};
   for (const u of m.start) units[u.uid] = { ...u, formArt: null, maxHp: u.hp, alive: true, tc: u.col, tr: u.row, mana: u.mana ?? 0, maxMana: u.maxMana ?? 0, statuses: new Map() };
-  const c = { m, units, idx: 0, t0: performance.now() - (m.elapsed || 0) * 1000, done: false, openerShown: false, stats: {}, spectate };
+  const c = { m, units, idx: 0, t0: performance.now() - (m.elapsed || 0) * 1000, done: false, openerShown: false, stats: {}, spectate, weather: null };
   if (spectate !== undefined && m.elapsed > 1) stepCombat(performance.now(), c, true); // late joiner: catch up silently
   return c;
 }
@@ -620,14 +673,19 @@ function stepCombat2(now, c, silent) {
         if (!previous || stacks !== previous.stacks || e.t - previous.time >= .6) scene.fxEvent("status", K(e.u), undefined, { name: e.name });
       } else u.statuses.delete(e.name);
     }
-    else if (e.k === "weather") scene.fxEvent("weather", undefined, undefined, { name: e.name });
+    else if (e.k === "weather") {
+      c.weather = e.name;
+      if (!silent) scene.setWeatherFx(c.weather);
+    }
     else if (e.k === "buff") scene.fxEvent("buff", K(e.u), undefined, { name: e.name });
   }
   if (!c.done && t > c.m.duration + 0.5) {
     c.done = true;
+    c.weather = null;
     if (silent) return;
-    scene.setWeatherFx("none");
+    scene.setWeatherFx(c.weather);
     if (c.spectate !== undefined) return;
+    renderMatchProgress();
     const won = c.m.winner === c.m.you, drew = c.m.winner === -1;
     Audio2.music(won ? "victory_trainer" : "too_bad");
     duelBanners.show(drew ? "draw" : won ? "win" : "loss", c.m.round, duelMatchup(c.m), 2300);
@@ -692,8 +750,8 @@ function buildList(now, cv) {
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
 const KEYMAP = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowUp: "u", w: "u", W: "u", ArrowDown: "d", s: "d", S: "d" };
 addEventListener("keydown", (e) => {
-  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active ||
-      e.target.closest?.("#roundStrip") || $("match").classList.contains("hidden")) return;
+  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active || equipmentRewards.active ||
+      e.target.closest?.("#teamLens, #teamLensPending, #roundStrip") || $("match").classList.contains("hidden")) return;
   if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
@@ -794,6 +852,7 @@ function loop(now) {
   const cv = inMatch ? viewCombat() : null;
   if (scene.setCombatView(cv)) {
     duelBanners.clear();
+    scene.setWeatherFx(cv?.weather);
     if (cv) scene.sync(buildList(now, cv));
     if (cv && cv === combat && !cv.openerShown) {
       cv.openerShown = true;
@@ -813,7 +872,7 @@ function loop(now) {
     commander: commandMedallion.grid,
   });
   scene.frame();
-  if (inMatch) { renderDmg(); renderPick(); renderBless(); renderCardStack(); }
+  if (inMatch) { renderDmg(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
     $("sellZone").classList.toggle("hidden", !dragging);
@@ -1024,16 +1083,9 @@ function renderSynDetail() {
   close.onclick = () => closeSynDetail(true);
   if (wasFocused) close.focus({ preventScroll: true });
 }
-function renderPick() {
-  const el = $("pickPanel"), o = state && state.phase === "Preparation" ? state.you.picks : null;
-  if (!o) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
-  const sig = o.join(",") + state.you.picksLeft; if (el._sig === sig) return; el._sig = sig; el.classList.remove("hidden");
-  el.innerHTML = `<div class="cap">Please select</div>${state.you.picksLeft > 1 ? `<span class="more">${state.you.picksLeft - 1} more to choose after this</span>` : ""}` + o.map((k) => { const it = DATA.itemBy[k]; if (!it) return ""; const c = RARITY_COLORS[it.rarity] || "#e9c46a"; return `<div class="opt" data-k="${k}"><div class="ic" style="--rc:${c}">${it.icon ? `<img src="${it.icon}" alt="">` : ""}</div><div><b>${it.id}</b><span>${it.text}</span></div></div>`; }).join("");
-  for (const b of el.querySelectorAll(".opt")) b.onclick = () => { send({ a: "pick", item: b.dataset.k }); };
-}
 function renderBless() {
-  const el = $("blessPanel"), q = state && state.phase === "Preparation" ? state.you.bless : null;
-  document.body.classList.toggle("modalpick", !!q || !!(state && state.phase === "Preparation" && state.you.picks));
+  const el = $("blessPanel"), q = state?.phase === "Preparation" && !equipmentRewards.active ? state.you.bless : null;
+  document.body.classList.toggle("modalpick", Boolean(q || equipmentRewards.active));
   if (!q) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
   const sig = JSON.stringify([q, state.you.units.map((u) => [u.uid, u.blessing])]); if (el._sig === sig) return; el._sig = sig; el.classList.remove("hidden");
   if (q.uid === null) {
