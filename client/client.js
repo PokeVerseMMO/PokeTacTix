@@ -1,5 +1,5 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=6";
+import { Scene3D } from "./scene.js?v=7";
 import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
@@ -21,7 +21,9 @@ import { createTeamLens, describeSynergyTiers } from "./team-lens.js?v=3";
 import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
 import { createArenaCall } from "./arena-call.js";
+import { createArenaSkinPicker } from "./arena-skin-picker.js";
 const $ = (id) => document.getElementById(id);
+const arenaSkinPicker = createArenaSkinPicker($("arenaSkinPicker"), $("navArenaSkins"));
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
 const finalsBroadcast = createFinalsBroadcast($("over"));
@@ -94,7 +96,10 @@ const show = (id, { preview = false } = {}) => {
     rivalRail.clear();
   }
   if (id === "menu") Audio2.music("title");
-  else pavilionStage.close();
+  else {
+    pavilionStage.close();
+    arenaSkinPicker.close();
+  }
   if (id === "over" && !preview) Audio2.music("victory_trainer");
   for (const screen of document.querySelectorAll(".screen")) {
     if (screen.id !== "settingsPanel") screen.classList.toggle("hidden", screen.id !== id);
@@ -207,8 +212,20 @@ $("lbBtn").onclick = () => { $("menuMsg").textContent = "Leaderboards need an on
 if (localStorage.server) $("server").value = localStorage.server;
 if (qs.get("server")) $("server").value = qs.get("server");
 
-function connect(mode) {
-  if (ws && ws.readyState < WebSocket.CLOSING) return;
+let loadingArena = false;
+async function connect(mode) {
+  if (loadingArena || ws && ws.readyState < WebSocket.CLOSING) return;
+  if (!scene) { $("menuMsg").textContent = "Game is still loading."; return; }
+  const arena = arenaSkinPicker.equipped;
+  if (scene.arenaSkinId !== arena) {
+    loadingArena = true;
+    $("menuMsg").textContent = "Loading arena…";
+    try {
+      await scene.setArenaSkin(arena);
+      fit();
+    } finally { loadingArena = false; }
+  }
+  scene.setArenaPhase("Preparation");
   lastMode = mode;
   localStorage.name = $("name").value; localStorage.server = $("server").value;
   $("menuMsg").textContent = "Connecting…";
@@ -320,6 +337,7 @@ function onMessage(m) {
     syncPhaseClock(m, now, phaseChanged);
     useLocalCosmetics(m.players, m.seat);
     state = m;
+    scene.setArenaPhase(m.phase);
     if (m.phase === "Preparation") { combat = null; Audio2.music("route101"); } else if (m.phase === "Supply") combat = null;
     setCommanderVisual(m.you.commander);
     refreshHud();
@@ -924,7 +942,7 @@ function loop(now) {
     shop: inMatch && scouting === null && !cardDraw.active ? shopShowcase.marks : null,
     commander: commandMedallion.grid,
   });
-  scene.frame();
+  scene.frame(Boolean(inMatch));
   if (inMatch) { renderDmg(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);

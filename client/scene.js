@@ -2,6 +2,8 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { buildArena, boardXZ, benchXZ, BENCH_TOP, COLS, ROWS, BENCH, R } from "./arena.js";
 import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js";
+import { DEFAULT_ARENA_SKIN, normalizeArenaSkin } from "./arena-skin-catalog.js";
+import { buildArenaSkin, loadArenaSkinArt, skinCameraTarget } from "./arena-skin-scene.js";
 import { UnitVisual, Effects, uiTex, measureSprite } from "./units.js?v=2";
 import { CombatFeedback } from "./combat-feedback.js?v=2";
 import { styleOf, artPath, ART } from "./art.js";
@@ -83,7 +85,13 @@ export class Scene3D {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.5, 400);
-    this.arena = terraceArt ? buildVerdantTerrace(this.scene, q, terraceArt) : buildArena(this.scene, q);
+    this.defaultArena = terraceArt ? buildVerdantTerrace(this.scene, q, terraceArt) : buildArena(this.scene, q);
+    this.arena = this.defaultArena;
+    this.defaultArenaNodes = [...this.scene.children];
+    this.defaultBackground = this.scene.background;
+    this.defaultFog = this.scene.fog;
+    this.terraceAvailable = Boolean(terraceArt);
+    this.arenaSkinId = DEFAULT_ARENA_SKIN;
     this.benchXZ = this.arena.benchXZ || benchXZ;
     this.cameraTarget = terraceArt ? terraceTarget : new THREE.Vector3(0.2, 0, 1.0);
     this.useTerraceCamera = !!terraceArt;
@@ -95,6 +103,44 @@ export class Scene3D {
     this.buildTiles(); this.resize(); this.commanderVisual = null;
     this.shakeT = 0;
   }
+  async setArenaSkin(skinId) {
+    const id = normalizeArenaSkin(skinId);
+    if (id === this.arenaSkinId) return id;
+    let selected = id;
+    if (id !== DEFAULT_ARENA_SKIN) {
+      try {
+        const texture = await loadArenaSkinArt(id);
+        this.skinArena ??= buildArenaSkin(this.scene, QUALITY[this.qname]);
+        this.skinArena.select(id, texture);
+      } catch (error) {
+        console.warn("Arena artwork is unavailable. Using the default arena.", error);
+        selected = DEFAULT_ARENA_SKIN;
+      }
+    }
+    if (selected === this.arenaSkinId) return selected;
+    const useSkin = selected !== DEFAULT_ARENA_SKIN;
+    for (const node of this.defaultArenaNodes) node.visible = !useSkin;
+    if (this.skinArena) this.skinArena.root.visible = useSkin;
+    this.scene.background = useSkin ? null : this.defaultBackground;
+    this.scene.fog = useSkin ? null : this.defaultFog;
+    this.arenaSkinId = selected;
+    this.arena = useSkin ? this.skinArena : this.defaultArena;
+    this.benchXZ = this.arena.benchXZ || benchXZ;
+    this.useTerraceCamera = useSkin || this.terraceAvailable;
+    this.cameraTarget = useSkin ? skinCameraTarget : this.terraceAvailable ? terraceTarget : new THREE.Vector3(0.2, 0, 1.0);
+    this.camera.clearViewOffset();
+    this.cameraUp.set(0, 0, 0);
+    if (this.oppPod) this.scene.remove(this.oppPod);
+    this.oppPod = null;
+    for (let i = 0; i < this.benchHi.length; i++) {
+      const { x, z } = this.benchXZ(i);
+      this.benchHi[i].position.set(x, BENCH_TOP + .08, z);
+      this.benchEtch[i].position.set(x, BENCH_TOP + .08, z);
+    }
+    this.resize();
+    return selected;
+  }
+  setArenaPhase(phase) { this.arena.setPhase?.(phase); }
   setNumberContainer(el) { this.feedback = new CombatFeedback(el); }
   buildTiles() {
     this.tiles = [];
@@ -344,7 +390,8 @@ export class Scene3D {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     if (this.useTerraceCamera) {
-      frameTerrace(this.camera, w/h);
+      if (this.arena.frameCamera) this.arena.frameCamera(this.camera, w / h);
+      else frameTerrace(this.camera, w / h);
       this.basePos = this.camera.position.clone();
       return;
     }
@@ -447,10 +494,10 @@ export class Scene3D {
       w.tgt = r;
     }
   }
-  frame() {
+  frame(arenaVisible = true) {
     const elapsed = this.clock.getDelta();
     const dt = Math.min(0.05, elapsed); this.t += dt;
-    this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt); this.fx.update(dt);
+    this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt, arenaVisible); this.fx.update(dt);
     if (this.useTerraceCamera) this.cameraUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     for (const v of this.units.values()) v.update(dt, this.t, this.cameraUp);
     if (this.commanderVisual) this.commanderVisual.update(dt, this.t);
