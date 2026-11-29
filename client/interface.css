@@ -211,13 +211,6 @@
 #menu .lm-plate:hover b { color: var(--champagne); }
 #menu .lm-plate i { color: var(--champagne); font-size: 20px; }
 #menu .lm-plate:is(:hover,:focus-visible) { border-color: var(--champagne); box-shadow: var(--panel-shadow); transform: none; }
-#menu .lm-picker { padding: 17px; }
-#menu .lm-picker .ph { color: var(--champagne); align-items: center; }
-#menu .lm-picker .cmd { width: 100%; min-height: 90px; border: 1px solid var(--line-soft); background: #193a35; }
-#menu .lm-picker .cmd.sel { border-color: var(--champagne); background: #235247; box-shadow: inset 3px 0 var(--champagne); }
-#menu .lm-picker .cmd .cav { width: 52px; height: 52px; border: 1px solid var(--line); }
-#menu .lm-picker .cmd .cmd-copy { margin: 0; }
-#menu .lm-picker .cmd .cmd-copy span { color: var(--ui-muted); }
 
 #menu .lm-nav {
   left: 0;

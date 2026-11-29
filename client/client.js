@@ -16,6 +16,7 @@ import { createAceSpotlight } from "./ace-spotlight.js";
 import { createCommandMedallion } from "./command-medallion.js";
 import { createSpotlightVault } from "./spotlight-vault.js";
 import { createArenaRoute } from "./arena-route.js";
+import { createPavilionStage } from "./pavilion-stage.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
@@ -77,7 +78,7 @@ const show = (id) => {
     rivalRail.clear();
   }
   if (id === "menu") Audio2.music("title");
-  else setCommanderPicker(false);
+  else pavilionStage.close();
   if (id === "over") Audio2.music("victory_trainer");
   for (const screen of document.querySelectorAll(".screen")) {
     if (screen.id !== "settingsPanel") screen.classList.toggle("hidden", screen.id !== id);
@@ -95,6 +96,41 @@ const defOf = (id) => DATA.byId[id];
 const itemList = (keys = []) => keys.map((k) => ({ color: hexNum(RARITY_COLORS[DATA.itemBy[k]?.rarity] || "#ffffff") }));
 
 let lobby3d = null;
+function selectedCommander() {
+  const saved = localStorage.cmd || "Blue";
+  const roster = DATA?.rules.commanders;
+  return !roster || roster.some((trainer) => trainer.id === saved) ? saved : roster[0]?.id || "Blue";
+}
+async function showLobbyModel(id) {
+  try {
+    lobby3d ??= new Lobby3D($("heroCanvas"));
+    return await lobby3d.show(id.toLowerCase());
+  } catch (error) {
+    console.warn("Lobby trainer model", error);
+    return false;
+  }
+}
+const pavilionStage = createPavilionStage($("cmdPicker"), {
+  canvas: $("heroCanvas"),
+  art: artPath,
+  model: showLobbyModel,
+  selected: selectedCommander,
+  select(id) {
+    localStorage.cmd = id;
+    setCommanderVisual(id);
+  },
+  pokemonName: (id) => defOf(id)?.name || prettyName(id),
+  board: { cols: COLS, rows: ROWS },
+  cards: () => DATA.gogoCards ?? [],
+  rarityName: (id) => DATA.rules.gogoNames?.[id],
+  onOpenChange(open) {
+    $("navPrep").classList.toggle("on", !open);
+    $("navCollection").classList.toggle("on", open);
+    if (open) $("navPrep").removeAttribute("aria-current");
+    else $("navPrep").setAttribute("aria-current", "page");
+    for (const id of ["heroPlate", "navCollection"]) $(id).setAttribute("aria-expanded", String(open));
+  },
+});
 // ---------------- data + menu ----------------
 async function loadData() {
   const base = apiBase().http;
@@ -102,52 +138,25 @@ async function loadData() {
   DATA.byId = Object.fromEntries([...DATA.roster, ...(DATA.enemies || [])].map((u) => [u.id, u]));
   DATA.itemBy = Object.fromEntries((DATA.items || []).map((i) => [i.key, i]));
   await loadArtManifest(base);
-  const box = $("commanders"); box.innerHTML = "";
-  for (const c of DATA.rules.commanders) {
-    const d = document.createElement("button"), selected = c.id === (localStorage.cmd || "Blue");
-    d.type = "button";
-    d.className = "cmd" + (selected ? " sel" : "");
-    d.setAttribute("aria-pressed", String(selected));
-    d.innerHTML = `<i class="cav" style="background-image:${trainerAvatar(c.id)}"></i><span class="cmd-copy"><b>${c.id}</b><span>${c.text}</span></span>`;
-    d.onclick = () => {
-      localStorage.cmd = c.id;
-      for (const option of box.children) {
-        option.classList.toggle("sel", option === d);
-        option.setAttribute("aria-pressed", String(option === d));
-      }
-      setCommanderVisual(c.id);
-      setCommanderPicker(false);
-    };
-    box.appendChild(d);
-  }
+  pavilionStage.setRoster(DATA.rules.commanders);
   initGallery({ DATA, show, defOf, emb, ric, portraitOf, roleName, prettyName, TIER_COLORS, TIER_NAME, RARITY_COLORS });
   if (!scene) {
     scene = await Scene3D.create($("view"), localStorage.quality || "High"); scene.setNumberContainer($("numbers")); scene.onEvolve = (v) => { Audio2.sfx("egg_hatch", 0.9); setTimeout(() => { Audio2.jingle("evolved", 0.9); Audio2.cry(v.cryKey || v.id, 1); }, 1100); }; $("quality").value = scene.qname; fit();
     requestAnimationFrame(loop);
   }
-  setCommanderVisual(localStorage.cmd || "Blue");
+  setCommanderVisual(selectedCommander());
 }
 function setCommanderVisual(cid) {
   const cm = (DATA.rules.commanders || []).find((c) => c.id === cid); if ($("cmdInfo") && cm) $("cmdInfo").textContent = cm.text; if ($("heroName")) $("heroName").textContent = cid; if ($("lmAvatar")) $("lmAvatar").style.backgroundImage = trainerAvatar(cid);
-  if (!lobby3d && $("heroCanvas")) { try { lobby3d = new Lobby3D($("heroCanvas")); } catch (e) { console.warn(e); } } lobby3d && lobby3d.show(cid.toLowerCase());
+  if (!$("cmdPicker").open) showLobbyModel(cid);
   const id = cid.toLowerCase(), d = defOf(id) || { role: "Caster", faction: "JJK", name: cid };
   scene && scene.setCommander(id, d, fRGB(d.faction));
 }
 $("name").value = localStorage.name || "Player";
 $("helpBtn").onclick = () => $("helpPanel").classList.toggle("hidden");
-function setCommanderPicker(open) {
-  $("cmdPicker").classList.toggle("hidden", !open);
-  $("navPrep").classList.toggle("on", !open);
-  $("navCollection").classList.toggle("on", open);
-  if (open) $("navPrep").removeAttribute("aria-current");
-  else $("navPrep").setAttribute("aria-current", "page");
-  for (const id of ["heroPlate", "navCollection"]) $(id).setAttribute("aria-expanded", String(open));
-}
-const togglePicker = () => setCommanderPicker($("cmdPicker").classList.contains("hidden"));
-$("navPrep").onclick = () => setCommanderPicker(false);
-$("heroPlate").onclick = togglePicker;
-$("navCollection").onclick = togglePicker;
-$("cmdPickerClose").onclick = () => setCommanderPicker(false);
+$("navPrep").onclick = pavilionStage.close;
+$("heroPlate").onclick = pavilionStage.open;
+$("navCollection").onclick = pavilionStage.open;
 $("navGallery").onclick = () => openGallery("hero"); $("sideGallery").onclick = () => openGallery("hero"); $("navEncy").onclick = () => openGallery("encyclopedia");
 $("modeBtn").onclick = () => $("modePanel").classList.toggle("hidden");
 for (const v of ["Beginner", "Intermediate", "Hard"]) { const b = document.createElement("button"); b.className = "lm-btn"; b.textContent = v; b.onclick = () => { $("difficulty").value = v; $("modeTxt").textContent = `Practice · ${v}`; $("modePanel").classList.add("hidden"); }; $("diffBtns").appendChild(b); }
@@ -161,7 +170,7 @@ function connect(mode) {
   $("menuMsg").textContent = "Connecting…";
   try { ws = new WebSocket(apiBase().ws); } catch (e) { $("menuMsg").textContent = "Bad server address."; return; }
   ws.onopen = () => {
-    ws.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander: localStorage.cmd || "Blue", difficulty: $("difficulty").value }));
+    ws.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander: selectedCommander(), difficulty: $("difficulty").value }));
     $("menuMsg").textContent = "";
     show(mode === "solo" ? "match" : "lobby");
   };
