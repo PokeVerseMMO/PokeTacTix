@@ -1,10 +1,10 @@
 // A match room: up to 8 seats, humans and bots, driven round by round.
-import { buildSupply, botChoice, claim, supplyOrder, stageOf, STAGE_LEN, type SupplyEntry } from "./supply.ts";
-import { BY_ID, ENEMIES, GOGO, RULES, TRANSFORM } from "./data.ts";
+import { buildSupply, botChoice, claim, supplyOrder, supplyRewardPreview, stageOf, STAGE_LEN, type SupplyEntry } from "./supply.ts";
+import { BY_ID, GOGO, RULES, TRANSFORM } from "./data.ts";
 import { simulate, type CombatResult, type Slot } from "./combat.ts";
 import { recordMatch, getProfile, rankInfo } from "./profiles.ts";
 import {
-  absorb, act, trapReward, addPlayer, pk, xpNeed, autoBless, autoCard, autoPick, botTurn, deployed, eliminate, encounterOf, isBossEncounter, isNpcRound, newMatch, prepare, recordResult, reward, rerollCost, traitCounts,
+  absorb, act, trapReward, addPlayer, pk, xpNeed, autoBless, autoCard, autoPick, botTurn, deployed, eliminate, encounterOf, isBossEncounter, isNpcRound, newMatch, npcReward, prepare, recordResult, reward, rerollCost, traitCounts,
   type Action, type Match, type Player,
 } from "./rules.ts";
 
@@ -19,6 +19,34 @@ export const roundDamage = (round: number) => { const t = RULES.damage.table, st
 const SPEED = Number(process.env.SPEED ?? 1); // test hook: >1 shortens waits
 const BOSSES: { id: string; name: string; stars: number }[] = TRANSFORM.pve.bosses;
 const CREEP_SETS: string[][] = TRANSFORM.pve.creepSets;
+const bossFor = (round: number) => BOSSES[(encounterOf(round) / 2 - 1) % BOSSES.length];
+const CREEP_COLS = [2, 3, 4].slice(0, RULES.enemyBalance.CreepCount);
+function creepSpecies(round: number) {
+  const set = CREEP_SETS[((encounterOf(round) - 1) / 2) % CREEP_SETS.length | 0];
+  return CREEP_COLS.map((_, i) => set[i % set.length]);
+}
+
+function timelineStage(stage: number) {
+  return {
+    stage,
+    rounds: Array.from({ length: STAGE_LEN }, (_, i) => {
+      const round = (stage - 1) * STAGE_LEN + i + 1;
+      const npc = isNpcRound(round), boss = npc && isBossEncounter(round) ? bossFor(round) : null;
+      return {
+        round,
+        encounter: npc ? {
+          kind: boss ? "boss" : "wild",
+          name: boss?.name ?? "Wild encounter",
+          species: boss ? [boss.id] : creepSpecies(round),
+          victory: npcReward(round, true),
+          consolation: npcReward(round, false),
+        } : { kind: "rival", damage: roundDamage(round) },
+        bonusDraw: GOGO.cards.length && GOGO.rounds.includes(round) ? { rerolls: GOGO.rerolls } : null,
+        supply: i === STAGE_LEN - 1 ? { rewards: supplyRewardPreview(stage) } : null,
+      };
+    }),
+  };
+}
 
 interface DuelSide { seat: number; name: string; commander: string; hp: number; loss: number; ghost?: boolean }
 interface Fight { you: 0 | 1; result: CombatResult; vs: string; duel?: [DuelSide, DuelSide] }
@@ -134,9 +162,8 @@ export class Room {
     prepare(m);
     this.npcMeta = null;
     if (isNpcRound(m.round)) {
-      const enc = encounterOf(m.round);
       this.npcMeta = isBossEncounter(m.round)
-        ? { name: BOSSES[(enc / 2 - 1) % BOSSES.length].name, boss: true }
+        ? { name: bossFor(m.round).name, boss: true }
         : { name: "Wild Pokémon", boss: false };
     }
     this.plan = null; if (!isNpcRound(m.round)) { this.plan = this.makePlan(m.players.filter((p) => !p.eliminated)); this.planRound = m.round; }
@@ -239,13 +266,12 @@ export class Room {
     const enc = encounterOf(round), eb = RULES.enemyBalance;
     if (isBossEncounter(round)) {
       const n = enc / 2 - 1;
-      const B = BOSSES[n % BOSSES.length];
+      const B = bossFor(round);
       return [{ id: B.id, stars: B.stars, col: 3, row: 3, npc: true, boss: true,
         hpMul: eb.BossHealth.base + eb.BossHealth.perBoss * n, adMul: eb.BossAttack.base + eb.BossAttack.perBoss * n }];
     }
-    const set = CREEP_SETS[((enc - 1) / 2) % CREEP_SETS.length | 0];
-    return [2, 3, 4].slice(0, eb.CreepCount).map((col, i) => ({
-      id: set[i % set.length], stars: enc >= 5 ? 2 : 1, col, row: 3, npc: true,
+    return creepSpecies(round).map((id, i) => ({
+      id, stars: enc >= 5 ? 2 : 1, col: CREEP_COLS[i], row: 3, npc: true,
       hpMul: eb.CreepHealth.base + eb.CreepHealth.perRound * round, adMul: eb.CreepAttack.base + eb.CreepAttack.perRound * round,
     }));
   }
@@ -351,6 +377,7 @@ export class Room {
     return {
       t: "state", round: m.round, phase: m.phase,
       timeLeft: Math.round(phaseClock?.remaining ?? 0), phaseClock,
+      timeline: [timelineStage(stageOf(m.round)), timelineStage(stageOf(m.round) + 1)],
       supply: m.phase === "Supply" && this.supply ? { stage: this.supply.stage, entries: this.supply.entries, order: this.supply.order, turn: this.supply.order[this.supply.idx] ?? null } : null,
       message, ...receipt, seat, npc: this.npcMeta, opponent: this.opponentOf(seat), ranked: this.ranked, pool: this.poolInfo(p),
       you: {

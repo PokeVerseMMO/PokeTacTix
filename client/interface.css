@@ -438,38 +438,6 @@
 }
 #timerPrevious { visibility: hidden; }
 
-#roundStrip {
-  top: 129px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: max-content;
-  height: auto;
-  pointer-events: none;
-}
-#rDmg {
-  position: static;
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  padding: 6px 9px;
-  color: var(--ui-muted);
-  background: var(--score-surface);
-  border: 1px solid var(--line-soft);
-  border-radius: 4px;
-  font-size: 11px;
-  white-space: nowrap;
-  line-height: 1.3;
-}
-
-#rDmg b { color: var(--champagne); }
-#rDmg i { color: #ffa98e; font-size: inherit; }
-#rIcons { position: static; gap: 4px; }
-#rIcons .ri { width: 40px; height: 28px; gap: 4px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--score-surface); }
-#rIcons .ri.cur { border-color: var(--phase-color); box-shadow: 0 0 11px var(--phase-wash); }
-#rIcons .ri img { width: 16px; height: 16px; }
-#rIcons .ri small { position: static; color: var(--paper); font-size: 10px; }
-
 #topRight { top: 12px; right: 23px; height: 56px; gap: 6px; }
 #topRight .hudbox {
   height: 39px;

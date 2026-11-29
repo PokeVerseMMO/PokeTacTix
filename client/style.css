@@ -215,14 +215,6 @@ img{-webkit-user-drag:none;pointer-events:none}
 
 
 
-#roundStrip{position:absolute;left:50%;top:6px;transform:translateX(-50%);width:440px;height:130px;pointer-events:none}
-#rIcons{position:absolute;left:0;right:0;top:100px;display:flex;justify-content:center;gap:5px}
-#rIcons .ri{width:34px;height:30px;border-radius:9px;background:linear-gradient(#1b2650,#0e1634);border:2px solid #3d4c86;display:flex;align-items:center;justify-content:center;position:relative;box-shadow:0 3px 6px #0008}
-#rIcons .ri img{width:20px;height:20px;opacity:.85}#rIcons .ri span{font-size:15px;line-height:1}
-#rIcons .ri.cur{border-color:#ffd34e;box-shadow:0 0 10px #ffd34eaa,0 3px 6px #0008}#rIcons .ri.cur img{opacity:1}
-#rIcons .ri.creep{border-color:#4f9a58}#rIcons .ri.boss{border-color:#c0566e}
-#rIcons .ri small{position:absolute;bottom:-9px;left:0;right:0;text-align:center;font-size:9px;color:#dfe8ff;text-shadow:0 1px 2px #000}
-
 #pickPanel{position:absolute;left:92px;top:84px;width:380px;z-index:8;pointer-events:auto}
 #pickPanel .cap{display:inline-block;margin:0 0 6px;padding:5px 16px;border:2px solid #e9c46a;border-radius:6px;background:rgba(10,14,34,.92);color:#fff;font-weight:800;font-size:16px;box-shadow:0 0 12px #ffd34e66}
 #pickPanel .opt{display:flex;align-items:center;gap:12px;padding:8px 12px 8px 8px;margin-bottom:8px;background:linear-gradient(90deg,rgba(10,14,34,.92),rgba(10,14,34,.55));border-radius:40px 8px 8px 40px;cursor:pointer;color:#fff;transition:transform .12s,filter .12s}
@@ -239,7 +231,7 @@ img{-webkit-user-drag:none;pointer-events:none}
 #blessPanel .opt:hover{transform:translateX(6px);filter:brightness(1.25)}
 #blessPanel .opt .ic{width:58px;height:58px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #ff9de2,0 0 14px #ff9de2;background:#0b1230}#blessPanel .opt .ic .emb{width:46px;height:46px}
 #blessPanel .opt b{font-size:18px;display:block}#blessPanel .opt span{font-size:12.5px;color:#d5def8;line-height:1.25;display:block}
-body.modalpick #synergies,body.modalpick #synDetail,body.modalpick #dmgPanel,body.modalpick #bagPanel,body.modalpick #inspector{visibility:hidden}
+body.modalpick #roundStrip,body.modalpick #synergies,body.modalpick #synDetail,body.modalpick #dmgPanel,body.modalpick #bagPanel,body.modalpick #inspector{visibility:hidden}
 
 body.carding #synergies,body.carding #synDetail,body.carding #dmgPanel,body.carding #bagPanel,body.carding #inspector,body.carding #pickPanel,body.carding #blessPanel{visibility:hidden}
 #cardStack{position:absolute;left:98px;top:476px;width:92px;height:58px;background:none;border:0;cursor:pointer;padding:0;z-index:5;filter:drop-shadow(0 3px 5px #000a)}
@@ -265,8 +257,6 @@ body.scouting #synergies,body.scouting #synDetail,body.scouting #dmgPanel,body.s
 #jumpBtn{position:absolute;left:100px;top:612px;width:38px;height:38px;border-radius:50%;border:2px solid #ffd678aa;background:rgba(10,16,40,.7);color:#ffd678;font-size:20px;font-weight:800;cursor:pointer;z-index:5;padding:0}
 body.supplying #joy,body.supplying #jumpBtn,body.carding #joy,body.carding #jumpBtn{visibility:hidden}
 
-#rDmg{position:absolute;left:0;right:0;top:78px;text-align:center;font-size:12px;color:#cfd8ff;text-shadow:0 1px 3px #000;pointer-events:auto}
-#rDmg b{color:#ffd678}#rDmg i{font-style:normal;color:#ff8a8a;font-weight:800;font-size:14px}
 
 
 /* ======== main menu v2 (lobby layout) ======== */

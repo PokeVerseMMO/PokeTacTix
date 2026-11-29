@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=10"><link rel="stylesheet" href="interface.css?v=15"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=12"><link rel="stylesheet" href="interface.css?v=17"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="arena-route.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -61,7 +61,27 @@
       <div id="matchPhase"><div id="round" class="tb"></div><div id="phase" class="tb">Preparation</div></div>
       <div id="timerWrap" role="timer" aria-label="Time remaining in seconds"><span id="timer">…</span><span id="timerPrevious" aria-hidden="true"></span></div>
     </div>
-    <div id="roundStrip"><div id="rDmg"></div><div id="rIcons"></div></div>
+    <section id="roundStrip" aria-label="Round timeline" hidden>
+      <div class="route-prep" hidden>
+        <header class="route-header">
+          <span class="route-stage"></span>
+          <span class="route-loss"></span>
+          <button type="button" class="route-switch"></button>
+        </header>
+        <div class="route-line" role="group" aria-label="Scheduled rounds and rewards"></div>
+        <section id="routeDetails" class="route-details" aria-labelledby="routeTitle" hidden>
+          <div class="route-art" aria-hidden="true"></div>
+          <div class="route-info">
+            <small class="route-when"></small>
+            <h2 id="routeTitle" tabindex="-1"></h2>
+            <p class="route-description"></p>
+            <dl class="route-rewards"></dl>
+          </div>
+          <button type="button" class="route-close" aria-label="Close round details">×</button>
+        </section>
+      </div>
+      <div class="route-combat" hidden></div>
+    </section>
     <div id="topRight">
       <div id="levelChip" class="hudbox"><div class="lvTop"><b>Level <span id="level">3</span></b><span id="fielded"></span></div><div class="xpTrack"><i id="xpbar"></i></div></div>
       <div id="goldChip" class="hudbox"><img src="art/ui/icons/gold.png" alt=""><b id="gold">0</b></div>
@@ -407,6 +427,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=18"></script>
+<script type="module" src="client.js?v=21"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

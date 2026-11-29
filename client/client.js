@@ -15,6 +15,7 @@ import { createRivalRail } from "./rival-rail.js";
 import { createAceSpotlight } from "./ace-spotlight.js";
 import { createCommandMedallion } from "./command-medallion.js";
 import { createSpotlightVault } from "./spotlight-vault.js";
+import { createArenaRoute } from "./arena-route.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
@@ -50,6 +51,7 @@ const show = (id) => {
   if (id !== "match") {
     cardDraw.update(null);
     spotlightVault.clear();
+    arenaRoute.clear();
     cardsOpen = false;
     commandMedallion.clear();
     shopShowcase.clear();
@@ -244,6 +246,7 @@ function onMessage(m) {
   } else if (m.t === "combat") {
     if (m.spectate === undefined) startCombat(m);
     else if (m.spectate === scouting && m.round === state?.round && state.phase === "Combat") spec = makeCombat(m, m.spectate);
+    if (state?.phase === "Combat" && m.round === state.round) syncArenaRoute();
   } else if (m.t === "over") {
     show("over");
     finalsBroadcast.show(m);
@@ -273,6 +276,10 @@ const sendIfConnected = (action) => {
   return true;
 };
 const cardDraw = createCardDraw($("cardPanel"), sendIfConnected);
+const arenaRoute = createArenaRoute($("roundStrip"), {
+  pokemon: (id) => artPath("portraits", id) || artPath("sprites", id) || portraitOf(id),
+  name: (id) => defOf(id)?.name || prettyName(id),
+});
 const spotlightVault = createSpotlightVault($("supplyPanel"), {
   art: artPath,
   unit: defOf,
@@ -323,8 +330,10 @@ $("xp").onclick = () => send({ a: "xp" });
 $("lock").onclick = () => send({ a: "lock" });
 $("ready").onclick = () => send({ a: "ready" });
 addEventListener("keydown", (e) => {
-  if ($("match").classList.contains("hidden") || cardDraw.active || state?.phase === "Supply" || e.target.tagName === "INPUT" ||
+  if (e.defaultPrevented || $("match").classList.contains("hidden") || cardDraw.active || state?.phase === "Supply" || e.target.tagName === "INPUT" ||
       !$("settingsPanel").classList.contains("hidden")) return;
+  if (e.key === "Escape" && arenaRoute.dismiss(true)) { e.preventDefault(); return; }
+  if (e.target.closest?.("#roundStrip")) return;
   if (scouting !== null) {
     if (e.key === "Escape") setScouting(null, true);
     return;
@@ -451,11 +460,20 @@ function refreshHud() {
   shopShowcase.update(state);
   renderSynergyGrid(y.traits || {});
   syncScoutView();
+  syncArenaRoute();
   syncCommandMedallion();
   { const c = $("xpCost"); if (c) { c.textContent = DATA.rules.xpBuyGold ?? 1; $("xp").title = `Buy ${DATA.rules.xpBuyAmount ?? 1} XP (F)`; } }
   renderInspector();
   if (synOpen) renderSynDetail();
   $("msg").textContent = state.message || (state.phase === "Preparation" && y.reward ? y.reward : "") || (y.eliminated ? "You were eliminated — waiting for the match to end." : "");
+}
+function syncArenaRoute() {
+  const opponent = scouting === null && state.players.find((player) => player.seat === state.opponent)?.name;
+  const replay = viewCombat()?.m;
+  arenaRoute.update(state, DATA.rules, {
+    preparationOpponent: opponent,
+    combatOpponent: (replay?.round === state.round && replay.vs) || opponent,
+  });
 }
 function closeInspector() {
   selUid = null;
@@ -635,7 +653,8 @@ function buildList(now, cv) {
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
 const KEYMAP = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowUp: "u", w: "u", W: "u", ArrowDown: "d", s: "d", S: "d" };
 addEventListener("keydown", (e) => {
-  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active || $("match").classList.contains("hidden")) return;
+  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active ||
+      e.target.closest?.("#roundStrip") || $("match").classList.contains("hidden")) return;
   if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
@@ -755,7 +774,7 @@ function loop(now) {
     commander: commandMedallion.grid,
   });
   scene.frame();
-  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderCardStack(); }
+  if (inMatch) { renderDmg(); renderPick(); renderBless(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
     $("sellZone").classList.toggle("hidden", !dragging);
@@ -870,14 +889,6 @@ fit();
 
 // ---------------- left panels: damage meter and bag (heroes + their items) ----------------
 const portraitOf = (id, u) => { const d = defOf(id) || {}; return artPath("portraits", u ? formId(u) : id) || artPath("portraits", id) || portrait(id, d, fRGB(d.faction)); };
-function renderRoundStrip() {
-  if (!state || !DATA) return; const iv = DATA.rules.npcInterval || 3, r = state.round;
-  const sig = r + "|" + iv; const el = $("rIcons"); if (el._sig === sig) return; el._sig = sig;
-  { const L = DATA.rules.stageLen || 6, T = DATA.rules.dmgTable || {}, R = ["I", "II", "III", "IV", "V"], row = T[R[Math.min(4, Math.floor((Math.max(1, r) - 1) / L))]] || [3], base = row[Math.min(5, (Math.max(1, r) - 1) % L)] ?? row[row.length - 1], st = R[Math.min(4, Math.floor((Math.max(1, r) - 1) / L))] + "-" + (((Math.max(1, r) - 1) % L) + 1);
-    $("rDmg").innerHTML = `<b>Stage ${st}</b><span>Loss <i>${base}</i> + enemy ★</span>`; $("rDmg").title = `If you lose this round your commander takes ${base} base damage plus the star levels of every enemy unit still standing (a 2★ counts 2). A draw damages both players.`; }
-  el.innerHTML = [0, 1, 2, 3, 4].map((k) => { const n = r + k, npc = n > 0 && n % iv === 0, boss = npc && Math.floor(n / iv) % 2 === 0;
-    return `<div class="ri ${k === 0 ? "cur " : ""}${boss ? "boss" : npc ? "creep" : ""}" title="${boss ? "Boss" : npc ? "Creep encounter" : "Player battle"} · round ${n}">${boss ? `<img src="art/ui/toolbar/equipment.png" alt="">` : npc ? "<span>🐾</span>" : `<img src="art/ui/toolbar/combat.png" alt="">`}<small>${n}</small></div>`; }).join("");
-}
 let synOpen = null, synGridSignature = "";
 const synergyTile = (k) => $("synergies").querySelector(`button[data-trait="${CSS.escape(k)}"]`);
 function renderSynergyGrid(counts) {

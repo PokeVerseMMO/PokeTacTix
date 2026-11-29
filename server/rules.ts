@@ -210,10 +210,20 @@ export const encounterOf = (round: number) => Math.floor(round / RULES.npcInterv
 export const isBossEncounter = (round: number) => encounterOf(round) % 2 === 0;
 
 // Shared rarity schedule avoids an early random Legendary deciding a match.
-export function reward(m: Match, p: Player, round: number, won: boolean): string {
+export function npcReward(round: number, won: boolean) {
   const enc = encounterOf(round);
-  const count = won ? Math.ceil(enc / 2) + (enc % 2 === 0 ? 2 : 0) : 1;
-  const rarity = !won ? "Rare" : enc === 1 ? "Rare" : enc === 2 ? "Epic" : enc % 2 === 0 ? "Legendary" : "Epic";
+  const boss = isBossEncounter(round);
+  return {
+    count: won ? Math.ceil(enc / 2) + (boss ? 2 : 0) : 1,
+    rarity: !won || enc === 1 ? "Rare" : enc === 2 || !boss ? "Epic" : "Legendary",
+    stones: won ? RULES.economy.stonePerNpcWin : 0,
+    transformation: won && boss,
+    blessingTransfer: won && boss && enc >= 6,
+  };
+}
+
+export function reward(m: Match, p: Player, round: number, won: boolean): string {
+  const { count, rarity, stones, transformation, blessingTransfer } = npcReward(round, won);
   const choices = ITEM_LIST.filter((i) => i.rarity === rarity);
   let first = "";
   const pool = rarity === "Rare" ? [...choices, ...TYPE_ITEMS] : rarity === "Epic" ? [...choices, ...CRYSTALS] : choices;
@@ -224,9 +234,9 @@ export function reward(m: Match, p: Player, round: number, won: boolean): string
       (p.picks ||= []).push(opts); first ||= "choose";
     } else { const it = roll(); p.items.push(it.key); first ||= it.id; }
   }
-  if (won && enc % 2 === 0) { const sp = SPECIAL_ITEMS[Math.floor(m.rng() * SPECIAL_ITEMS.length)]; p.items.push(sp.key); first ||= sp.id; } // boss drop: Mega Stone / Dynamax Band / Tera Orb
-  if (won && enc >= 6 && enc % 2 === 0) p.items.push("blessing_transfer"); // late-game boss drop
-  if (won) for (let i = 0; i < RULES.economy.stonePerNpcWin; i++) p.items.push(STONES[Math.floor(m.rng() * STONES.length)].key);
+  if (transformation) { const sp = SPECIAL_ITEMS[Math.floor(m.rng() * SPECIAL_ITEMS.length)]; p.items.push(sp.key); first ||= sp.id; } // boss drop: Mega Stone / Dynamax Band / Tera Orb
+  if (blessingTransfer) p.items.push("blessing_transfer");
+  for (let i = 0; i < stones; i++) p.items.push(STONES[Math.floor(m.rng() * STONES.length)].key);
   if (p.human) return count === 1 ? "choose 1 of 3 equipment" : `choose ${count} equipment (1 of 3 each)`;
   return count === 1 ? first + (won ? "" : " (consolation)") : `${count} equipment (${rarity})`;
 }

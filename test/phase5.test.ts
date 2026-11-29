@@ -95,6 +95,27 @@ test("stage supply: pool has one reward per living player, lowest HP picks first
   sup.claim(m, p, { id: 5, kind: "mirror", label: "", text: "", icon: null, by: null } as any); assert.strictEqual(p.items.filter((k: string) => k === "choice_band").length, 2, "mirror copies the best item");
 });
 
+test("the round timeline previews scheduled encounters and reward windows", async () => {
+  const { Room, roundDamage } = await import("../server/room.ts");
+  const room = new Room("timeline", "Beginner", 11);
+  const player = rules.addPlayer(room.match, "T", true, "Blue");
+  room.match.round = 7;
+  const [current, upcoming] = room.snapshot(player.seat).timeline;
+  assert.deepStrictEqual(current.rounds.map(({ round }) => round), [7, 8, 9, 10, 11, 12]);
+  assert.strictEqual(current.rounds[0].encounter.damage, roundDamage(7));
+  const boss = current.rounds[1].encounter;
+  assert.strictEqual(boss.name, "Wild Snorlax");
+  assert.deepStrictEqual(boss.species, room.npcLineup(8).map(({ id }) => id));
+  assert.strictEqual(boss.victory?.count, 3);
+  assert.strictEqual(boss.victory?.rarity, "Epic");
+  assert.strictEqual(boss.consolation?.rarity, "Rare");
+  assert.strictEqual(current.rounds[2].bonusDraw?.rerolls, 2);
+  const wild = current.rounds[5];
+  assert.deepStrictEqual(wild.encounter.species, room.npcLineup(12).map(({ id }) => id));
+  assert.ok(wild.supply?.rewards.includes("Blessing Crystal"));
+  assert.strictEqual(upcoming.rounds.find(({ round }) => round === 16)?.encounter.name, "Legendary Mewtwo");
+});
+
 test("go go cards: three rounds, shared rarity, two cards, two rerolls, effects apply", async () => {
   const { GOGO } = await import("../server/data.ts");
   assert.deepStrictEqual(GOGO.rounds, [2, 9, 15]); assert.strictEqual(GOGO.rerolls, 2);
