@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=13"><link rel="stylesheet" href="interface.css?v=18"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=14"><link rel="stylesheet" href="interface.css?v=19"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="numbers"></div>
@@ -101,7 +101,35 @@
     <div id="glNav" class="gl-nav"><button data-t="hero">Pok&eacute;mon</button><button data-t="equipment">Items</button><button data-t="encyclopedia">Encyclopedia</button><button data-t="cards">Pok&eacute;mon Cards</button></div>
     <div id="glBody"></div>
   </div></section>
-  <section id="lobby" class="screen hidden"><div class="menuPanel"><h2>Finding players…</h2><div id="lobbyList"></div><div class="sub small">Empty seats are filled with bots after a few seconds.</div></div></section>
+  <section id="lobby" class="screen hidden" aria-labelledby="arenaCallHeading">
+    <div class="arena-call">
+      <header class="arena-call-header">
+        <span class="arena-call-brand"><i aria-hidden="true"></i>Poké<b>Tactix</b></span>
+        <h2 id="arenaCallHeading">Ranked Lobby</h2>
+      </header>
+      <div class="arena-call-room">
+        <div class="arena-call-lineup">
+          <section class="arena-call-status" aria-label="Matchmaking status">
+            <div class="arena-call-clock" data-queue-clock role="timer" aria-label="Seconds until bots fill open seats" hidden>
+              <span data-queue-seconds></span><small>s</small>
+            </div>
+            <div>
+              <h3 data-queue-phase>Joining queue…</h3>
+              <p data-queue-detail></p>
+              <b data-queue-count></b>
+            </div>
+          </section>
+          <ol id="lobbyList" aria-label="Matchmaking seats"></ol>
+        </div>
+        <figure class="arena-call-podium">
+          <div class="arena-call-model" aria-hidden="true"><img data-queue-model alt="" hidden></div>
+          <figcaption><small>Your commander</small><strong data-queue-commander></strong></figcaption>
+        </figure>
+      </div>
+      <footer class="arena-call-footer"><button type="button" id="queueLeave">Leave queue</button></footer>
+      <p class="arena-call-live" data-queue-live role="status"></p>
+    </div>
+  </section>
   <!-- MATCH HUD -->
   <section id="match" class="screen hidden">
     <div id="topBar">
@@ -474,6 +502,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=22"></script>
+<script type="module" src="client.js?v=23"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

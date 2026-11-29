@@ -1020,7 +1020,7 @@ body:is(.carding, .scouting, .supplying, .modalpick) #duelCue { visibility: hidd
 }
 
 /* Gallery, matchmaking and settings. */
-#gallery, #lobby {
+#gallery {
   background: linear-gradient(160deg, #0c1828ec, #0a1426f8), url("art/environment/blossom-overlook.webp") center / cover;
 }
 
@@ -1036,23 +1036,6 @@ body:is(.carding, .scouting, .supplying, .modalpick) #duelCue { visibility: hidd
 .hgrid .hlab, .hgrid .hgh { color: var(--ui-muted); }
 .glit.on i, .ghp.on { box-shadow: 0 0 0 2px var(--champagne), 0 0 14px #e5be6d57; }
 
-#lobby .menuPanel { width: min(600px, 86%); max-height: calc(100% - 42px); overflow: auto; }
-#lobbyList { display: grid; gap: 5px; width: 100%; margin: 10px auto 18px; }
-#lobbyList div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 11px;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
-  background: #213449;
-  text-align: left;
-  font-size: 15px;
-}
-
-#lobbyList small, #lobbyList span { color: var(--ui-muted); font-size: 12px; }
-#lobby .sub { color: var(--ui-muted); font-size: 14px; line-height: 1.4; }
 #cardPanel {
   --draw-tier: #c7dcff;
   position: absolute;

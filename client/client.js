@@ -17,6 +17,7 @@ import { createCommandMedallion } from "./command-medallion.js";
 import { createSpotlightVault } from "./spotlight-vault.js";
 import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
+import { createArenaCall } from "./arena-call.js";
 const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
@@ -48,6 +49,7 @@ function fit() {
 }
 addEventListener("resize", fit);
 const show = (id) => {
+  if (id !== "lobby") arenaCall.clear();
   if (id !== "over") finalsBroadcast.clear();
   if (id !== "match") {
     cardDraw.update(null);
@@ -131,6 +133,16 @@ const pavilionStage = createPavilionStage($("cmdPicker"), {
     for (const id of ["heroPlate", "navCollection"]) $(id).setAttribute("aria-expanded", String(open));
   },
 });
+const arenaCall = createArenaCall($("lobby"), {
+  canvas: $("heroCanvas"),
+  art: artPath,
+  avatar: trainerAvatar,
+  model: showLobbyModel,
+  leave() {
+    leave();
+    $("online").focus();
+  },
+});
 // ---------------- data + menu ----------------
 async function loadData() {
   const base = apiBase().http;
@@ -165,24 +177,51 @@ if (localStorage.server) $("server").value = localStorage.server;
 if (qs.get("server")) $("server").value = qs.get("server");
 
 function connect(mode) {
+  if (ws && ws.readyState < WebSocket.CLOSING) return;
   lastMode = mode;
   localStorage.name = $("name").value; localStorage.server = $("server").value;
   $("menuMsg").textContent = "Connecting…";
-  try { ws = new WebSocket(apiBase().ws); } catch (e) { $("menuMsg").textContent = "Bad server address."; return; }
-  ws.onopen = () => {
-    ws.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander: selectedCommander(), difficulty: $("difficulty").value }));
+  let socket;
+  try { socket = new WebSocket(apiBase().ws); } catch (e) { $("menuMsg").textContent = "Bad server address."; return; }
+  ws = socket;
+  socket.onopen = () => {
+    if (ws !== socket) return;
+    const commander = selectedCommander();
+    socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, difficulty: $("difficulty").value }));
     $("menuMsg").textContent = "";
     show(mode === "solo" ? "match" : "lobby");
+    if (mode !== "solo") {
+      arenaCall.begin(commander);
+      $("queueLeave").focus();
+    }
   };
-  ws.onerror = () => { $("menuMsg").textContent = "Could not reach the server."; show("menu"); };
-  ws.onclose = () => { if (!$("over").classList.contains("hidden")) return; if ($("menu").classList.contains("hidden")) { $("menuMsg").textContent = "Disconnected from the server."; show("menu"); state = null; combat = null; } };
-  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+  socket.onerror = () => {
+    if (ws !== socket) return;
+    $("menuMsg").textContent = "Could not reach the server.";
+    show("menu");
+  };
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    ws = null;
+    if (!$("over").classList.contains("hidden")) return;
+    if ($("menu").classList.contains("hidden")) {
+      $("menuMsg").textContent = "Disconnected from the server.";
+      show("menu");
+      state = null;
+      combat = null;
+    }
+  };
+  socket.onmessage = (event) => {
+    if (ws === socket) onMessage(JSON.parse(event.data));
+  };
 }
 $("solo").onclick = () => connect("solo");
 $("online").onclick = () => connect("online");
 $("again").onclick = () => leave();
 function leave() {
-  try { ws && ws.close(); } catch {}
+  const socket = ws;
+  ws = null;
+  try { socket?.close(); } catch {}
   state = null;
   combat = null;
   timerBase = null;
@@ -219,18 +258,9 @@ $("leave").onclick = leave;
 
 function onMessage(m) {
   if (m.t === "lobby") {
-    show("lobby");
-    const entries = m.players.map((player) => {
-      const row = document.createElement("div");
-      const name = document.createElement("b"), commander = document.createElement("span");
-      name.textContent = player.name;
-      commander.textContent = player.commander;
-      row.append(name, commander);
-      return row;
-    });
-    const count = document.createElement("small");
-    count.textContent = `${m.players.length} / 8 players`;
-    $("lobbyList").replaceChildren(...entries, count);
+    if (lastMode !== "online") return;
+    if ($("lobby").classList.contains("hidden")) show("lobby");
+    arenaCall.update(m);
   } else if (m.t === "state") {
     if ($("match").classList.contains("hidden")) { show("match"); }
     const now = performance.now();

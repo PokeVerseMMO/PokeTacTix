@@ -11,7 +11,8 @@ import { getProfile, rankInfo } from "./profiles.ts";
 
 const root = ROOT;
 const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ogg": "audio/ogg" };
-const FILL_SECONDS = Number(process.env.FILL_SECONDS ?? 15);
+const configuredFill = Number(process.env.FILL_SECONDS ?? 15);
+const FILL_SECONDS = Number.isFinite(configuredFill) ? Math.max(0, configuredFill) : 15;
 
 export function startServer(port = Number(process.env.PORT ?? 8080)) {
   const http = createServer(async (req, res) => {
@@ -61,11 +62,14 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
     room.onFinish = () => setTimeout(() => rooms.delete(room), 60_000);
     return room;
   };
-  const startWaiting = () => {
+  const takeWaiting = () => {
     if (waitTimer) clearTimeout(waitTimer);
     waitTimer = null;
-    if (waiting) { const r = waiting; waiting = null; r.start(); }
+    const room = waiting;
+    waiting = null;
+    return room;
   };
+  const startWaiting = () => takeWaiting()?.start();
 
   wss.on("connection", (ws: WebSocket) => {
     let room: Room | null = null, me: any = null;
@@ -83,12 +87,15 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
           room.difficulty = ["Beginner", "Intermediate", "Hard"].includes(msg.difficulty) ? msg.difficulty : "Intermediate";
           room.start();
         } else {
-          if (!waiting || !waiting.open) { waiting = makeRoom(true); }
+          if (!waiting) {
+            waiting = makeRoom(true);
+            waiting.lobbyClock = { endsAt: Date.now() + FILL_SECONDS * 1000, duration: FILL_SECONDS };
+            waitTimer = setTimeout(startWaiting, FILL_SECONDS * 1000);
+          }
           room = waiting;
           const p = room.join(name, commander, conn);
           me = p;
-          if (room.match.players.length >= 8) startWaiting();
-          else if (!waitTimer) waitTimer = setTimeout(startWaiting, FILL_SECONDS * 1000);
+          if (!room.open) startWaiting();
         }
       } else if (msg.t === "avatar" && room && room.started && me) {
         room.setAvatar(room.match.players.indexOf(me), msg);
@@ -98,14 +105,21 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
         room.handle(room.match.players.indexOf(me), msg.action);
       }
     });
-    ws.on("close", () => { if (room && me) room.leave(room.match.players.indexOf(me)); });
+    ws.on("close", () => {
+      if (!room || !me) return;
+      room.leave(room.match.players.indexOf(me));
+      if (room === waiting && room.conns.size === 0) {
+        takeWaiting();
+        rooms.delete(room);
+      }
+    });
   });
 
   return new Promise<{ port: number; close(): void }>((resolve) => {
     http.listen(port, () => {
       const addr = http.address();
       const actual = typeof addr === "object" && addr ? addr.port : port;
-      resolve({ port: actual, close() { wss.close(); http.close(); } });
+      resolve({ port: actual, close() { takeWaiting(); wss.close(); http.close(); } });
     });
   });
 }

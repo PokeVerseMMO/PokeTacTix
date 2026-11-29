@@ -9,6 +9,8 @@ import {
 } from "./rules.ts";
 
 export interface Conn { send(msg: unknown): void; close(): void }
+const LOBBY_CAPACITY = 8;
+const LOBBY_REVEAL_MS = 1050;
 const PREP_SECONDS = Number(process.env.PREP_SECONDS ?? 30);
 const SUPPLY_TURN_SECONDS = Number(process.env.SUPPLY_TURN_SECONDS ?? 12);
 const SUPPLY_REVEAL_MS = 1150;
@@ -68,6 +70,7 @@ function duelSide(p: Player, damage: number | null, ghost = false): DuelSide {
 export class Room {
   id: string; match: Match; conns = new Map<number, Conn>(); started = false; finished = false;
   timer: ReturnType<typeof setTimeout> | null = null; prepEndsAt = 0; difficulty: "Beginner" | "Intermediate" | "Hard";
+  lobbyClock: { endsAt: number; duration: number } | null = null;
   placements = 0; fights = new Map<number, Fight>();
   onFinish?: () => void; log: string[] = []; ranked = false; npcMeta: { name: string; boss: boolean } | null = null; rewards = new Map<number, string>();
 
@@ -76,7 +79,7 @@ export class Room {
   }
 
   get humans() { return this.match.players.filter((p) => p.human); }
-  get open() { return !this.started && this.match.players.length < 8; }
+  get open() { return !this.started && this.match.players.length < LOBBY_CAPACITY; }
 
   join(name: string, commander: string, conn: Conn): Player | null {
     if (!this.open) return null;
@@ -87,23 +90,36 @@ export class Room {
   }
 
   leave(seat: number) {
-    this.conns.delete(seat);
     const p = this.match.players[seat];
     if (!p) return;
+    this.conns.delete(seat);
     p.connected = false;
-    if (this.started) this.checkAllReady();
-    else this.broadcastLobby();
+    if (this.started) {
+      this.checkAllReady();
+      return;
+    }
+    // Keep waiting seats contiguous so a departure immediately frees a slot.
+    this.match.players.splice(seat, 1);
+    this.match.players.forEach((player, index) => { player.seat = index; });
+    this.conns = new Map<number, Conn>([...this.conns].map(([index, conn]) => [index > seat ? index - 1 : index, conn]));
+    this.broadcastLobby();
   }
 
-  broadcastLobby() {
+  broadcastLobby(phase: "queue" | "locked" = "queue") {
+    const players = this.match.players.map(({ seat, name, commander, human, connected }) =>
+      ({ seat, name, commander, human, ready: connected }));
+    const clock = phase === "queue" && this.lobbyClock
+      ? { ...this.lobbyClock, remaining: Math.max(0, this.lobbyClock.endsAt - Date.now()) / 1000 }
+      : null;
     for (const [seat, c] of this.conns) {
-      c.send({ t: "lobby", players: this.match.players.map((p) => ({ name: p.name, commander: p.commander })), you: seat });
+      c.send({ t: "lobby", phase, capacity: LOBBY_CAPACITY, players, you: seat, clock });
     }
   }
 
   start() {
     if (this.started) return;
     this.started = true;
+    this.lobbyClock = null;
     // drop anyone who left the lobby, then renumber seats and connections
     const stay = this.match.players.filter((p) => p.connected);
     const oldConns = new Map(this.conns);
@@ -113,7 +129,7 @@ export class Room {
     for (const p of stay) { const seat = old.indexOf(p); p.seat = this.match.players.length; this.match.players.push(p); const c = oldConns.get(seat); if (c) this.conns.set(p.seat, c); }
     // fill empty seats with bots
     let n = 0;
-    while (this.match.players.length < 8) {
+    while (this.match.players.length < LOBBY_CAPACITY) {
       n++;
       addPlayer(this.match, `Rival ${n}`, false, RULES.commanders[(n - 1) % RULES.commanders.length].id);
     }
@@ -121,7 +137,13 @@ export class Room {
     if (process.env.TEST_START_UNITS) for (const p of this.match.players) if (p.human) for (const spec of process.env.TEST_START_UNITS.split(",")) { const [id, st] = spec.split(":"); p.units.push({ uid: this.match.nextUid++, id, stars: Number(st || 1), col: null, row: null, items: [] }); }
     if (process.env.TEST_START_BLESS) for (const p of this.match.players) if (p.human) { p.bless = [{ uid: null }]; p.items.push("blessing_transfer"); }
     if (process.env.TEST_START_ITEMS) for (const p of this.match.players) if (p.human) p.items.push(...process.env.TEST_START_ITEMS.split(","));
-    this.nextRound();
+    if (this.ranked && this.conns.size) {
+      this.broadcastLobby("locked");
+      this.timer = setTimeout(() => {
+        if (this.conns.size) this.nextRound();
+        else this.finish();
+      }, LOBBY_REVEAL_MS / SPEED);
+    } else this.nextRound();
   }
 
   supply: { stage: number; entries: SupplyEntry[]; order: number[]; idx: number; endsAt: number } | null = null;
@@ -175,7 +197,7 @@ export class Room {
 
   handle(seat: number, action: Action) {
     const m = this.match, p = m.players[seat];
-    if (!p || !this.started) return;
+    if (!p || !this.started || m.round < 1) return;
     if ((action as any).a === "supplypick") {
       const S = this.supply, e = S?.entries.find((x) => x.id === (action as any).id);
       if (m.phase !== "Supply" || !S || S.order[S.idx] !== seat || !e || e.by !== null) return this.push(seat, "Not your turn to choose.");
@@ -198,6 +220,7 @@ export class Room {
   }
 
   checkAllReady() {
+    if (this.match.round < 1) return;
     const humans = this.humans.filter((p) => p.connected && !p.eliminated);
     if (humans.length && humans.every((p) => p.ready) && this.match.phase === "Preparation") {
       if (this.timer) clearTimeout(this.timer);

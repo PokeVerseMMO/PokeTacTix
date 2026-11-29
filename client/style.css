@@ -55,7 +55,6 @@ button:hover:not(:disabled){filter:brightness(1.25);transform:translateY(-1px)}b
 button.gold{background:linear-gradient(#ffeaa0,#e9a935);color:#3a2608;border-color:#fff1c0;font-size:20px;padding:12px 26px;text-shadow:0 1px 0 rgba(255,255,255,.4)}
 button.alt{background:linear-gradient(#8fb4ff,#4c6ee0);border-color:#d6e2ff;color:#fff}
 .msg{text-align:center;min-height:22px;color:#ffb0b0}
-#lobbyList{font-size:22px;line-height:1.7}
 
 /* ---------- HUD (Batch 6 art; one design language: navy panels, gold trim) ---------- */
 #match{pointer-events:none}#match>*{pointer-events:auto}
