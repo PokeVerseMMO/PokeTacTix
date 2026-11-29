@@ -6,9 +6,10 @@ export interface Unit { uid: number; id: string; stars: number; col: number | nu
 export interface Player {
   seat: number; name: string; human: boolean; hp: number; gold: number; level: number; xp: number;
   units: Unit[]; shop: (string | null)[]; shopLocked: boolean; rerolled: boolean; commander: string;
-  eliminated: boolean; ready: boolean; streak: number; lastResult: "win" | "loss" | null; items: string[]; placement?: number; connected: boolean; picks?: string[][]; bless?: { uid: number | null; options?: string[] }[]; blessGiven?: boolean;
+  eliminated: boolean; ready: boolean; streak: number; lastResult: "win" | "loss" | null; items: string[]; placement?: number; connected: boolean; picks?: string[][]; bless?: BlessingChoice[]; blessGiven?: boolean;
   cmd?: { used: number; water?: number; love?: number; trap?: { col: number; row: number } }; cardExtra?: number; card?: { rarity: string; options: string[]; rerolls: number[] }; cardBuff?: { hp: number; ad: number }; cardsTaken?: string[]; perks?: Perks;
 }
+interface BlessingChoice { uid: number | null; options?: string[]; previews?: Map<number, string[]> }
 // Go Go / Pokémon Card perks (all optional, defaults are neutral)
 export interface Perks { shield: number; fortune: number; fortuneLeft: number; hpRerolls: number; freeReroll: number; fastPromo: number; paydayLeft: number; paydayAmt: number; trustFund: boolean; festive: boolean; allyCall: boolean; merrier: boolean; interestCap: number; xpMul: number; shopMod: number[]; fountain: boolean }
 export const pk = (p: Player): Perks => (p.perks ||= { shield: 0, fortune: 0, fortuneLeft: 0, hpRerolls: 0, freeReroll: 0, fastPromo: 0, paydayLeft: 0, paydayAmt: 0, trustFund: false, festive: false, allyCall: false, merrier: false, interestCap: 0, xpMul: 1, shopMod: [0, 0, 0, 0, 0], fountain: false });
@@ -253,11 +254,21 @@ export function grantBlessings(m: Match, p: Player) {
   if (false as boolean && !p.blessGiven && m.round >= BLESS_FIRST_ROUND) { const u = p.units.find((x) => x.stars >= 2 && !x.blessing); if (u) { p.blessGiven = true; (p.bless ||= []).push({ uid: u.uid, options: blessOptions(m, u) }); } }
   if (BLESS_MILESTONES.includes(m.round)) (p.bless ||= []).push({ uid: null });
 }
+const blessingTarget = (p: Player, uid: number | null) => p.units.find((u) => u.uid === uid && !u.blessing);
+export const hasBlessingChoice = (p: Player) => Boolean(p.bless?.length && p.units.some((u) => !u.blessing));
+
+function rememberBlessingPreview(choice: BlessingChoice) {
+  if (choice.uid !== null && choice.options) (choice.previews ??= new Map()).set(choice.uid, choice.options);
+}
+
 export function autoBless(m: Match, p: Player) { // bots and unanswered prompts resolve automatically
   while (p.bless?.length) {
-    const q = p.bless[0]; let u = q.uid !== null ? p.units.find((x) => x.uid === q.uid) : undefined;
+    const q = p.bless[0]; let u = blessingTarget(p, q.uid);
     if (!u) u = [...p.units].sort((a, b) => b.stars - a.stars || Number(b.col !== null) - Number(a.col !== null)).find((x) => !x.blessing);
-    p.bless.shift(); if (!u || u.blessing) continue; u.blessing = (q.options && q.uid === u.uid ? q.options : blessOptions(m, u))[0];
+    p.bless.shift();
+    if (!u) continue;
+    const options = (q.uid === u.uid ? q.options : q.previews?.get(u.uid)) ?? blessOptions(m, u);
+    u.blessing = options[0];
   }
 }
 // Go Go Cards: three selections per match; the rarity is rolled once per selection round and shared by every player.
@@ -354,7 +365,7 @@ export function rerollCost(p: Player) { return RULES.rerollCost; }
 export type Action =
   | { a: "buy"; slot: number } | { a: "sell"; uid: number } | { a: "move"; uid: number; col: number | null; row: number | null }
   | { a: "equip"; uid: number; item: string; slot?: number; requestId?: number } | { a: "unequip"; uid: number; index: number; requestId?: number }
-  | { a: "reroll" } | { a: "xp" } | { a: "evolve"; uid: number; stone: string; requestId?: number } | { a: "lock" } | { a: "ready" } | { a: "pick"; item: string } | { a: "cardpick"; id: string } | { a: "cardreroll"; slot: number } | { a: "bless"; uid: number } | { a: "cmd"; uid?: number; col?: number; row?: number } | { a: "blesspick"; type: string } | { a: "transfer"; from: number; to: number; requestId?: number };
+  | { a: "reroll" } | { a: "xp" } | { a: "evolve"; uid: number; stone: string; requestId?: number } | { a: "lock" } | { a: "ready" } | { a: "pick"; item: string } | { a: "cardpick"; id: string } | { a: "cardreroll"; slot: number } | { a: "bless"; uid: number } | { a: "blessback" } | { a: "cmd"; uid?: number; col?: number; row?: number } | { a: "blesspick"; type: string } | { a: "transfer"; from: number; to: number; requestId?: number };
 
 export function act(m: Match, p: Player, action: Action): Result {
   // Buying, selling, refreshing the shop, buying XP and locking work at any time (even mid-battle); everything else is preparation-only
@@ -370,13 +381,38 @@ export function act(m: Match, p: Player, action: Action): Result {
     case "cardpick": { const c = p.card; if (!c || !c.options.includes(action.id)) return fail("No card to choose."); applyCard(m, p, GOGO.cards.find((x) => x.id === action.id)); afterCard(m, p, c.rarity, c.options); delete p.card; if (p.cardExtra) { p.cardExtra--; nextCard(m, p, c.rarity, [action.id]); } return ok(); }
     case "cmd": return cmdSkill(m, p, action);
     case "cardreroll": { const c = p.card, i = action.slot; if (!c || !(i >= 0 && i < c.options.length)) return fail("No card to refresh."); if (!(c.rerolls[i] > 0)) return fail("No refreshes left on that card."); c.rerolls[i]--; const pool = GOGO.cards.filter((x) => x.rarity === c.rarity && !c.options.includes(x.id)); if (pool.length) c.options[i] = pool[Math.floor(m.rng() * pool.length)].id; return ok(); }
-    case "bless": { const q = p.bless?.[0]; if (!q || q.uid !== null) return fail("Nothing to bless."); const u = p.units.find((x) => x.uid === action.uid); if (!u || u.blessing) return fail("Choose a Pokémon without a Blessing."); q.uid = u.uid; q.options = blessOptions(m, u); return ok(); }
-    case "blesspick": { const q = p.bless?.[0], u = q && p.units.find((x) => x.uid === q.uid); if (!q || !u || !q.options?.includes(action.type)) return fail("Nothing to choose."); u.blessing = action.type; p.bless!.shift(); return ok(); }
+    case "bless": {
+      const q = p.bless?.[0];
+      if (!q) return fail("No Blessing Crystal is available.");
+      if (blessingTarget(p, q.uid)) return fail("This crystal already has a target.");
+      const u = blessingTarget(p, action.uid);
+      if (!u) return fail("Choose a Pokémon without a Blessing.");
+      rememberBlessingPreview(q);
+      q.uid = u.uid;
+      q.options = q.previews?.get(u.uid) ?? blessOptions(m, u);
+      return ok();
+    }
+    case "blessback": {
+      const q = p.bless?.[0];
+      if (!q || q.uid === null) return fail("Choose a Pokémon to preview first.");
+      rememberBlessingPreview(q);
+      q.uid = null;
+      delete q.options;
+      return ok();
+    }
+    case "blesspick": {
+      const q = p.bless?.[0], u = q && blessingTarget(p, q.uid);
+      if (!u || !q?.options?.includes(action.type)) return fail("This blessing choice is no longer available.");
+      u.blessing = action.type;
+      p.bless!.shift();
+      return ok();
+    }
     case "transfer": { const a = p.units.find((x) => x.uid === action.from), b = p.units.find((x) => x.uid === action.to), i = p.items.indexOf("blessing_transfer"); if (i < 0) return fail("You need a Blessing Transfer."); if (!a?.blessing || !b || b.blessing || a === b) return fail("Pick a blessed Pokémon and an unblessed target."); b.blessing = a.blessing; delete a.blessing; p.items.splice(i, 1); return ok(); }
     case "pick": { const o = p.picks?.[0]; if (!o || !o.includes(action.item)) return fail("Nothing to pick."); p.items.push(action.item); p.picks!.shift(); return ok(); }
     case "lock": p.shopLocked = !p.shopLocked; return ok();
     case "ready":
       if (p.picks?.length) return fail("Choose your equipment rewards before starting combat.");
+      if (hasBlessingChoice(p)) return fail("Choose your Blessing Crystal target and synergy before starting combat.");
       p.ready = true;
       return ok();
     case "evolve": return evolve(p, action.uid, action.stone);

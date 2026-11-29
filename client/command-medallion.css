@@ -11,7 +11,7 @@
 
 #commandMedallion {
   left: 54px;
-  top: 582px;
+  bottom: 79px;
   width: 195px;
   --command-accent: #e3cff6;
 }
@@ -24,7 +24,7 @@
 body:is(.carding, .scouting, .supplying, .modalpick) :is(#commandMedallion, #commandTarget) { visibility: hidden; }
 body:has(#commandTarget:not([hidden])) #view { cursor: crosshair; }
 /* Leave the walking and jumping controls beside the medallion. */
-#match #jumpBtn { left: 9px; top: 595px; }
+#match #jumpBtn { left: 9px; top: auto; bottom: 87px; }
 
 #cmdSkill, #cmdDetails, #commandTarget {
   background: var(--command-surface);

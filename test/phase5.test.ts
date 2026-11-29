@@ -77,6 +77,63 @@ test("blessings: first 2-star is blessed from round 3, +1 synergy count, one per
   rules.autoBless(m, p); assert.ok(p.units.every((u: any) => u.blessing) || true);
 });
 
+test("a pending Blessing Crystal can be retargeted if its Pokémon is sold", () => {
+  const m = rules.newMatch(7), p = rules.addPlayer(m, "T", true, "Blue");
+  p.units.push(
+    { uid: 1, id: "bulbasaur", stars: 1, col: 2, row: 2, items: [] },
+    { uid: 2, id: "pikachu", stars: 1, col: 3, row: 2, items: [] },
+  );
+  p.bless = [{ uid: null }];
+  assert.ok(rules.act(m, p, { a: "bless", uid: 1 }).ok);
+  assert.ok(!rules.act(m, p, { a: "bless", uid: 2 }).ok, "a valid target keeps its first roll");
+  assert.ok(rules.act(m, p, { a: "sell", uid: 1 }).ok);
+  assert.ok(!rules.act(m, p, { a: "blesspick", type: "Grass" }).ok);
+  assert.ok(rules.act(m, p, { a: "bless", uid: 2 }).ok);
+  assert.ok(rules.act(m, p, { a: "blesspick", type: "Electric" }).ok);
+  assert.equal(p.units[0].blessing, "Electric");
+  assert.equal(p.bless.length, 0);
+});
+
+test("backing out of a Blessing Crystal preview keeps each Pokémon's offers", () => {
+  const m = rules.newMatch(7), p = rules.addPlayer(m, "T", true, "Blue");
+  p.units.push(
+    { uid: 1, id: "bulbasaur", stars: 1, col: 2, row: 2, items: [] },
+    { uid: 2, id: "pikachu", stars: 1, col: 3, row: 2, items: [] },
+  );
+  p.bless = [{ uid: null }];
+  assert.equal(rules.act(m, p, { a: "ready" }).ok, false, "Ready must wait for an eligible crystal choice");
+  assert.equal(p.ready, false);
+  assert.ok(rules.act(m, p, { a: "bless", uid: 1 }).ok);
+  assert.equal(rules.act(m, p, { a: "ready" }).ok, false, "previewing a crystal leaves the choice pending");
+  const firstOffers = [...p.bless[0].options!];
+  assert.ok(rules.act(m, p, { a: "blessback" }).ok);
+  assert.equal(p.bless[0].uid, null);
+  assert.equal(p.bless[0].options, undefined);
+  assert.equal(p.bless.length, 1);
+  assert.ok(!rules.act(m, p, { a: "blesspick", type: "Grass" }).ok);
+  assert.ok(rules.act(m, p, { a: "bless", uid: 2 }).ok);
+  assert.equal(p.bless[0].options![0], "Electric");
+  assert.ok(rules.act(m, p, { a: "blessback" }).ok);
+  assert.ok(p.units.every((unit) => !unit.blessing));
+  const rng = m.rng;
+  m.rng = () => assert.fail("returning to Bulbasaur must reuse its offers");
+  assert.ok(rules.act(m, p, { a: "bless", uid: 1 }).ok);
+  assert.deepEqual(p.bless[0].options, firstOffers);
+  m.rng = rng;
+  assert.ok(rules.act(m, p, { a: "blesspick", type: "Grass" }).ok);
+  assert.equal(p.units[0].blessing, "Grass");
+  assert.equal(p.units[1].blessing, undefined);
+  assert.equal(p.bless.length, 0);
+  assert.ok(rules.act(m, p, { a: "ready" }).ok);
+});
+
+test("a crystal without an eligible Pokémon does not prevent Ready", () => {
+  const m = rules.newMatch(7), p = rules.addPlayer(m, "T", true, "Blue");
+  p.units.push({ uid: 1, id: "bulbasaur", stars: 1, col: 2, row: 2, items: [], blessing: "Grass" });
+  p.bless = [{ uid: null }];
+  assert.ok(rules.act(m, p, { a: "ready" }).ok);
+});
+
 test("stage supply: pool has one reward per living player, lowest HP picks first, claims apply", async () => {
   const sup = await import("../server/supply.ts");
   const m = rules.newMatch(11); for (let i = 0; i < 4; i++) rules.addPlayer(m, "P" + i, i === 0, "Brock");

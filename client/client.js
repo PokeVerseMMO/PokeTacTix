@@ -15,7 +15,7 @@ import { createRivalRail } from "./rival-rail.js";
 import { createAceSpotlight } from "./ace-spotlight.js";
 import { createCommandMedallion } from "./command-medallion.js";
 import { createSpotlightVault } from "./spotlight-vault.js";
-import { createEquipmentRewards } from "./equipment-rewards.js";
+import { createTeamLens, describeSynergyTiers } from "./team-lens.js?v=3";
 import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
 import { createArenaCall } from "./arena-call.js";
@@ -45,7 +45,12 @@ function fit() {
   // responsive anchors: the stage is the real window divided by one uniform scale, so edge-anchored HUD stays on its edge at any aspect ratio
   stageScale = Math.min(innerWidth / 1280, innerHeight / 720);
   const st = $("stage"); st.style.width = innerWidth / stageScale + "px"; st.style.height = innerHeight / stageScale + "px"; st.style.transform = `scale(${stageScale})`;
-  scene && scene.resize();
+  if (scene) {
+    scene.resize();
+    // Keep standing controls above the reserve sprites as the arena reframes.
+    const benchTop = scene.cellScreen({ bench: 0 }, 2.6).y;
+    st.style.setProperty("--bench-clearance-top", `${Math.floor(benchTop / stageScale) - 8}px`);
+  }
   if (selUid !== null) renderInspector();
 }
 addEventListener("resize", fit);
@@ -55,10 +60,7 @@ const show = (id) => {
   if (id !== "match") {
     cardDraw.update(null);
     spotlightVault.clear();
-    equipmentRewards.clear();
-    $("blessPanel").classList.add("hidden");
-    $("blessPanel")._sig = "";
-    document.body.classList.remove("modalpick");
+    teamLens.clear();
     arenaRoute.clear();
     cardsOpen = false;
     commandMedallion.clear();
@@ -284,8 +286,7 @@ function onMessage(m) {
     refreshHud();
     cardDraw.update(m);
     spotlightVault.update(m);
-    equipmentRewards.update(m, cardDraw.active);
-    renderBless();
+    teamLens.update(m, cardDraw.active);
     loadoutBench.update(m);
     if (m.phase === "Combat" && combat?.done && scouting === null && !duelCue.hidden) duelBanners.update(duelMatchup(combat.m));
     if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase"); }
@@ -335,10 +336,15 @@ const spotlightVault = createSpotlightVault($("supplyPanel"), {
   send: sendIfConnected,
   canFocus: () => $("settingsPanel").classList.contains("hidden"),
 });
-const equipmentRewards = createEquipmentRewards($("teamLens"), $("teamLensPending"), {
+const teamLens = createTeamLens($("teamLens"), $("teamLensPending"), {
   item: (key) => DATA?.itemBy[key],
   art: artPath,
   pretty: prettyName,
+  name: nameOf,
+  portrait: (unit) => artPath("portraits", formId(unit)) || artPath("sprites", formId(unit)) || portraitOf(unit.id, unit),
+  crest: (type) => typeArt(type),
+  synergy: (type) => DATA.synergies?.[type] ?? { thresholds: thOf(type), team: false },
+  description: (type) => DATA.rules.traitDescriptions[type],
   send: sendIfConnected,
   canFocus: () => $("settingsPanel").classList.contains("hidden") && !cardDraw.active,
   fallbackFocus: () => $("ready").disabled ? $("settings") : $("ready"),
@@ -348,7 +354,6 @@ const equipmentRewards = createEquipmentRewards($("teamLens"), $("teamLensPendin
       drag = hoverTip = null;
       unitInspector.hideTip();
     }
-    renderBless();
     syncCommandMedallion();
   },
 });
@@ -372,7 +377,7 @@ const commandMedallion = createCommandMedallion($("commandMedallion"), $("comman
 
 function syncCommandMedallion() {
   const snapshot = $("match").classList.contains("hidden") ? null : state;
-  const picking = snapshot?.phase === "Preparation" && (snapshot.you.card || snapshot.you.bless || equipmentRewards.active);
+  const picking = snapshot?.phase === "Preparation" && (snapshot.you.card || teamLens.active);
   commandMedallion.update(snapshot, scouting !== null || snapshot?.phase === "Supply" || Boolean(picking) ||
     !$("settingsPanel").classList.contains("hidden"));
 }
@@ -393,10 +398,16 @@ const loadoutBench = createLoadoutBench($("bagPanel"), {
 $("reroll").onclick = () => { const r = $("reroll"); r.classList.remove("spin"); void r.offsetWidth; r.classList.add("spin"); send({ a: "reroll" }); };
 $("xp").onclick = () => send({ a: "xp" });
 $("lock").onclick = () => send({ a: "lock" });
+function readyReward(you) {
+  if (you.picks?.length) return "equipment";
+  if (you.bless && you.units.some((unit) => !unit.blessing)) return "blessing";
+  return null;
+}
 function requestReady() {
-  if (state?.phase !== "Preparation" || state.you.eliminated || state.you.ready || cardDraw.active || equipmentRewards.active) return;
-  if (state.you.picks?.length) {
-    equipmentRewards.open();
+  if (state?.phase !== "Preparation" || state.you.eliminated || state.you.ready || cardDraw.active || teamLens.active) return;
+  const reward = readyReward(state.you);
+  if (reward) {
+    teamLens.open(reward);
     return;
   }
   send({ a: "ready" });
@@ -406,7 +417,7 @@ $("ready").addEventListener("keydown", (e) => {
   if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
 });
 addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || $("match").classList.contains("hidden") || cardDraw.active || equipmentRewards.active || state?.phase === "Supply" ||
+  if (e.defaultPrevented || $("match").classList.contains("hidden") || cardDraw.active || teamLens.active || state?.phase === "Supply" ||
       e.target.closest?.("#teamLens, #teamLensPending") || e.target.tagName === "INPUT" ||
       !$("settingsPanel").classList.contains("hidden")) return;
   if (e.key === "Escape" && arenaRoute.dismiss(true)) { e.preventDefault(); return; }
@@ -525,12 +536,14 @@ function renderMatchProgress() {
   if (status.textContent !== message) status.textContent = message;
 
   const ready = $("ready");
+  const reward = phase === "Preparation" ? readyReward(you) : null;
   ready.disabled = phase !== "Preparation" || you.eliminated || you.ready;
   ready.firstElementChild.textContent = you.eliminated ? "Eliminated"
     : phase === "Combat" ? (waiting ? "Battle ended" : "In battle")
     : phase === "Supply" ? "Drafting"
     : you.ready ? "Waiting…"
-    : you.picks?.length ? "Choose reward" : "Ready";
+    : reward === "equipment" ? "Choose reward"
+    : reward === "blessing" ? "Choose blessing" : "Ready";
   ready.classList.toggle("sel", !!you.ready);
 }
 function refreshHud() {
@@ -750,7 +763,7 @@ function buildList(now, cv) {
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
 const KEYMAP = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowUp: "u", w: "u", W: "u", ArrowDown: "d", s: "d", S: "d" };
 addEventListener("keydown", (e) => {
-  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active || equipmentRewards.active ||
+  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active || teamLens.active ||
       e.target.closest?.("#teamLens, #teamLensPending, #roundStrip") || $("match").classList.contains("hidden")) return;
   if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   const k = KEYMAP[e.key];
@@ -1060,11 +1073,7 @@ function renderSynDetail() {
   const wasFocused = el.contains(document.activeElement);
   const members = DATA.roster.filter((d) => isRole ? d.role === k : (d.types || [d.faction]).includes(k)).sort((a, b) => a.tier - b.tier);
   const description = DATA.rules.traitDescriptions[k] || "";
-  const [scope, tierRules = ""] = description.split(/:\s*(?=\d+:)/, 2);
-  const bonuses = new Map(tierRules.split("|").flatMap((part) => {
-    const row = part.trim().match(/^(\d+):\s*(.+)$/);
-    return row ? [[Number(row[1]), row[2]]] : [];
-  }));
+  const { scope, bonuses } = describeSynergyTiers(description);
   const hasTierDescriptions = !isRole && th.every((t) => bonuses.has(t));
   el.innerHTML = `<header class="hd">${isRole ? ric(k) : emb(k)}<div><h3 id="synDetailTitle">${roleName(k)}</h3>
     <p>${tier ? `Tier ${tier} active` : "Inactive"} · ${n} deployed</p></div><button type="button" aria-label="Close synergy details">×</button></header>
@@ -1082,21 +1091,6 @@ function renderSynDetail() {
   const close = el.querySelector("button");
   close.onclick = () => closeSynDetail(true);
   if (wasFocused) close.focus({ preventScroll: true });
-}
-function renderBless() {
-  const el = $("blessPanel"), q = state?.phase === "Preparation" && !equipmentRewards.active ? state.you.bless : null;
-  document.body.classList.toggle("modalpick", Boolean(q || equipmentRewards.active));
-  if (!q) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
-  const sig = JSON.stringify([q, state.you.units.map((u) => [u.uid, u.blessing])]); if (el._sig === sig) return; el._sig = sig; el.classList.remove("hidden");
-  if (q.uid === null) {
-    const cand = state.you.units.filter((u) => !u.blessing).sort((a, b) => b.stars - a.stars);
-    el.innerHTML = `<div class="cap">Blessing Crystal</div><div class="sub">Choose a Pokémon to bless (+1 synergy count)</div>` + cand.map((u) => { const d = defOf(u.id); return `<div class="opt" data-u="${u.uid}"><div class="ic" style="background-image:url(${portraitOf(u.id, u)});background-size:cover;background-position:center top"></div><div><b>${nameOf(u)} ${"★".repeat(u.stars)}</b><span>${(d.types || [d.faction]).join(" / ")} · ${u.col === null ? "bench" : "deployed"}</span></div></div>`; }).join("");
-    for (const b of el.querySelectorAll(".opt")) b.onclick = () => send({ a: "bless", uid: Number(b.dataset.u) });
-  } else {
-    const u = state.you.units.find((x) => x.uid === q.uid), d = u && defOf(u.id), own = d ? d.types || [d.faction] : [];
-    el.innerHTML = `<div class="cap">${d ? nameOf(u) : "Pokémon"}'s Blessing</div><div class="sub">Choose a synergy to gain +1 count${q.left > 1 ? ` · ${q.left - 1} more blessing(s) waiting` : ""}</div>` + (q.options || []).map((t, i) => `<div class="opt" data-t="${t}"><div class="ic">${emb(t)}</div><div><b>${t}${own.includes(t) ? " (original type)" : ""}</b><span>${i < own.length ? "One of its own types counts one extra time." : "Random extra synergy."} ${DATA.rules.traitDescriptions[t] || ""}</span></div></div>`).join("");
-    for (const b of el.querySelectorAll(".opt")) b.onclick = () => send({ a: "blesspick", type: b.dataset.t });
-  }
 }
 function renderCardStack() {
   const st = $("cardStack"), det = $("cardDetails"), taken = state ? state.you.cardsTaken || [] : [];

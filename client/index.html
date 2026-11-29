@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=16"><link rel="stylesheet" href="interface.css?v=21"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="equipment-rewards.css"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=17"><link rel="stylesheet" href="interface.css?v=22"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css?v=2"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css?v=2"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="team-lens.css?v=2"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="weatherTint" aria-hidden="true"></div>
@@ -187,12 +187,16 @@
     <section id="teamLens" class="hidden" role="dialog" aria-modal="true" aria-labelledby="teamLensTitle">
       <div class="lens-shell">
         <header class="lens-head">
-          <div><h2 id="teamLensTitle" tabindex="-1">Equipment rewards</h2><p data-lens-subtitle></p></div>
+          <div><h2 id="teamLensTitle" tabindex="-1"></h2><p data-lens-subtitle></p></div>
           <div class="lens-controls">
+            <div class="lens-switch" role="group" aria-label="Available reward screens" hidden>
+              <button type="button" data-lens-view="equipment" aria-pressed="false">Equipment</button>
+              <button type="button" data-lens-view="blessing" aria-pressed="false">Blessing Crystal</button>
+            </div>
             <button type="button" data-lens-close>Back to board</button>
           </div>
         </header>
-        <div class="lens-equipment">
+        <div class="lens-equipment" hidden>
           <div class="lens-pair" role="group" aria-label="Side-by-side equipment comparison">
             <article class="lens-item-detail" data-lens-feature>
               <div class="lens-media" aria-hidden="true"><img class="lens-plate" alt="" hidden><img class="lens-icon" alt="" hidden></div>
@@ -205,6 +209,37 @@
           </div>
           <div class="lens-items" role="group" aria-label="Equipment rewards"></div>
         </div>
+        <div class="lens-blessing" hidden>
+          <section class="lens-lineup" aria-labelledby="lensLineup">
+            <h3 id="lensLineup">Your lineup</h3>
+            <div class="lens-roster">
+              <div class="lens-roster-group">
+                <h4>Deployed</h4><div class="lens-units" data-lens-board></div>
+              </div>
+              <div class="lens-roster-group">
+                <h4>Bench</h4><div class="lens-units" data-lens-bench></div>
+              </div>
+            </div>
+          </section>
+          <section class="lens-workbench" aria-label="Blessing preview">
+            <header class="lens-target">
+              <img alt="" hidden>
+              <div><h3 data-lens-target></h3><p data-lens-target-info></p></div>
+              <button type="button" data-lens-back hidden>Back to Pokémon</button>
+            </header>
+            <div class="lens-prediction" hidden>
+              <div class="lens-types" role="group" aria-label="Blessing types"></div>
+              <div class="lens-result" aria-live="polite">
+                <header><img alt="" hidden><div><h3 data-lens-synergy></h3><p data-lens-impact></p></div></header>
+                <div class="lens-delta">
+                  <div class="lens-count"><span>Current</span><strong data-lens-before></strong><small data-lens-before-effect></small></div>
+                  <span aria-hidden="true">→</span>
+                  <div class="lens-count" data-lens-after-box><span>With blessing</span><strong data-lens-after></strong><small data-lens-after-effect></small></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
         <footer class="lens-footer">
           <p data-lens-status role="status"></p>
           <button class="lens-primary" type="button" data-lens-confirm></button>
@@ -216,8 +251,13 @@
           <span class="lens-choice-copy"><strong></strong><small></small></span>
         </button>
       </template>
+      <template class="lens-unit-template">
+        <button type="button" class="lens-pokemon" aria-pressed="false"><img alt="" hidden><strong></strong><small></small></button>
+      </template>
+      <template class="lens-type-template">
+        <button type="button" class="lens-type" aria-pressed="false"><img alt="" hidden><strong></strong><small></small></button>
+      </template>
     </section>
-    <div id="blessPanel" class="hidden"></div>
     <section id="supplyPanel" class="hidden" aria-labelledby="vaultHeading">
       <div class="vault-shell">
         <header class="vault-head">
@@ -542,6 +582,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=26"></script>
+<script type="module" src="client.js?v=27"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

@@ -4,7 +4,7 @@ import { BY_ID, GOGO, RULES, TRANSFORM } from "./data.ts";
 import { simulate, type CombatResult, type Slot } from "./combat.ts";
 import { recordMatch, getProfile, rankInfo } from "./profiles.ts";
 import {
-  absorb, act, trapReward, addPlayer, pk, xpNeed, autoBless, autoCard, autoPick, botTurn, deployed, eliminate, encounterOf, isBossEncounter, isNpcRound, newMatch, npcReward, prepare, recordResult, reward, rerollCost, traitCounts,
+  absorb, act, trapReward, addPlayer, pk, xpNeed, autoBless, autoCard, autoPick, botTurn, deployed, eliminate, encounterOf, hasBlessingChoice, isBossEncounter, isNpcRound, newMatch, npcReward, prepare, recordResult, reward, rerollCost, traitCounts,
   type Action, type Match, type Player,
 } from "./rules.ts";
 
@@ -204,6 +204,7 @@ export class Room {
       this.supplyTake(p, e); S.idx++; this.supplyTurn(); return;
     }
     const res = act(m, p, action);
+    if (res.ok && m.phase === "Preparation" && p.ready && hasBlessingChoice(p)) p.ready = false;
     const receipt: ActionReceipt = {};
     if (action.a === "buy") receipt.shopPurchase = { slot: action.slot, ok: res.ok };
     if ("requestId" in action && Number.isSafeInteger(action.requestId)) receipt.equipmentAction = { requestId: action.requestId!, ok: res.ok };
