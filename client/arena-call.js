@@ -1,3 +1,5 @@
+import { setTrainerPortrait } from "./finals-cosmetics.js";
+
 const DEFAULT_CAPACITY = 8;
 const seatOf = (player, index) => player.seat ?? index;
 
@@ -46,12 +48,11 @@ export function createArenaCall(root, options) {
       tile.dataset.seat = !player ? "open" : bot ? "bot" : "trainer";
       if (local) tile.dataset.you = "";
       if (bot) tile.style.setProperty("--queue-bot-index", botIndex++);
-      const avatar = element("span", player ? "" : "+", "arena-call-avatar");
+      const avatar = element("span", player ? "" : "+", "arena-call-avatar trainer-frame");
       avatar.setAttribute("aria-hidden", "true");
       if (player) {
         const image = options.avatar(player.commander);
-        if (image === "none") avatar.textContent = player.commander?.[0] || "?";
-        else avatar.style.backgroundImage = image;
+        setTrainerPortrait(avatar, image, image === "none" ? player.commander?.[0] || "?" : "", player.cosmetics?.frame);
       }
       const name = player?.name || "Open seat";
       const copy = element("span", "", "arena-call-seat-copy");

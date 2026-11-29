@@ -82,7 +82,7 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
         const commander = RULES.commanders.some((c) => c.id === msg.commander) ? msg.commander : "Blue";
         if (msg.mode === "solo") {
           room = makeRoom();
-          const p = room.join(name, commander, conn);
+          const p = room.join(name, commander, conn, msg.cosmetics);
           me = p;
           room.difficulty = ["Beginner", "Intermediate", "Hard"].includes(msg.difficulty) ? msg.difficulty : "Intermediate";
           room.start();
@@ -93,7 +93,7 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
             waitTimer = setTimeout(startWaiting, FILL_SECONDS * 1000);
           }
           room = waiting;
-          const p = room.join(name, commander, conn);
+          const p = room.join(name, commander, conn, msg.cosmetics);
           me = p;
           if (!room.open) startWaiting();
         }

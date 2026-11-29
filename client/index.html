@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="finals-cosmetics.css">
 <link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=17"><link rel="stylesheet" href="interface.css?v=22"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css?v=2"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css?v=2"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="team-lens.css?v=2"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
 <body>
 <canvas id="view"></canvas>
@@ -11,7 +12,7 @@
   <section id="menu" class="screen lobbyMenu">
     <div class="blossom-backdrop" aria-hidden="true"><canvas id="blossomBackdrop"></canvas></div>
     <div id="lmRoot">
-    <div class="lm-profile panel"><div id="lmAvatar" class="lm-avatar"></div><div class="who"><label for="name">Trainer name</label><input id="name" maxlength="20" value="Player"></div></div>
+    <div class="lm-profile panel"><div id="lmAvatar" class="lm-avatar trainer-frame" aria-hidden="true"></div><div class="who"><label for="name">Trainer name</label><input id="name" maxlength="20" value="Player"></div></div>
     <div id="rankCard" class="lm-rank panel"><b id="rkName">Bronze III</b><span id="rkRP">0 RP</span><small id="rkTitle">Rookie Trainer</small><div class="rkTrack"><i id="rkFill"></i></div><small id="rkNote"></small></div>
     <h1 class="lm-title"><span class="lm-brand-mark" aria-hidden="true"></span>Pok&eacute;<span>Tactix</span></h1>
     <div class="lm-collection panel">47 POK&Eacute;MON &nbsp;/&nbsp; 18 TYPES</div>
@@ -37,6 +38,7 @@
     <nav class="lm-nav" aria-label="Lobby">
       <button class="on" id="navPrep" aria-current="page"><i aria-hidden="true">&#9876;</i><span>Preparation</span></button>
       <button id="navCollection" aria-haspopup="dialog" aria-controls="cmdPicker" aria-expanded="false"><i aria-hidden="true">&#10040;</i><span>Commanders</span></button>
+      <button id="navCosmetics" aria-controls="over" disabled><i aria-hidden="true">&#10022;</i><span>Cosmetics</span></button>
       <button id="navGallery"><i aria-hidden="true">&#9638;</i><span>Gallery</span></button>
       <button id="navEncy"><i aria-hidden="true">&#9776;</i><span>Encyclopedia</span></button>
     </nav>
@@ -364,7 +366,7 @@
     <div id="joy"><i id="joyKnob"></i></div><button id="jumpBtn" title="Jump (Space)">⤒</button>
     <div id="scoutBar" class="hidden">
       <div class="rival-board-owner">
-        <span class="rival-avatar" data-scout-avatar aria-hidden="true"></span>
+        <span class="rival-avatar trainer-frame" data-scout-avatar aria-hidden="true"></span>
         <div><strong data-scout-owner></strong><span data-scout-meta></span></div>
       </div>
       <button type="button" class="rival-return"><span aria-hidden="true">←</span> Return to my board</button>
@@ -550,12 +552,20 @@
         <div><p>Match complete</p><h2 id="overTitle" tabindex="-1"></h2></div>
         <div id="rankResult" class="finals-rating" hidden><span></span><strong></strong><small></small></div>
       </header>
+      <section class="finals-loadout" aria-label="Cosmetic loadout" hidden>
+        <span class="finals-avatar trainer-frame" aria-hidden="true"></span>
+        <label>Portrait frame <select id="finalsFrame"></select></label>
+        <label>Victory effect <select id="finalsEffect"></select></label>
+        <div class="finals-actions"><button type="button" id="finalsEquip" class="gold">Equip selections</button></div>
+        <span class="finals-loadout-status" role="status"></span>
+      </section>
       <div class="finals-main">
         <section class="finals-stage" aria-labelledby="finalsPodiumTitle">
           <h3 id="finalsPodiumTitle">Podium</h3>
           <div class="finals-spotlight" aria-hidden="true"></div>
           <div id="finalsPodium" class="finals-podium"></div>
           <div class="finals-sparks" aria-hidden="true"></div>
+          <canvas class="finals-custom-effects" aria-hidden="true" hidden></canvas>
         </section>
         <section class="finals-standings" aria-labelledby="finalsStandingsTitle">
           <header><h3 id="finalsStandingsTitle">Final standings</h3><span id="finalsCount"></span></header>
@@ -563,7 +573,7 @@
         </section>
       </div>
       <footer class="finals-footer">
-        <div class="finals-selection" aria-label="Selected trainer"><span class="finals-avatar" aria-hidden="true"></span><div><strong></strong><small></small></div></div>
+        <div class="finals-selection" aria-label="Selected trainer"><span class="finals-avatar trainer-frame" aria-hidden="true"></span><div><strong></strong><small></small></div></div>
         <div class="finals-actions">
           <button type="button" id="finalsYourFinish">Your finish</button>
           <button type="button" id="finalsReplay">Replay ceremony</button>
@@ -582,6 +592,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=27"></script>
+<script type="module" src="client.js?v=28"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

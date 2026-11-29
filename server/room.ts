@@ -3,6 +3,7 @@ import { buildSupply, botChoice, claim, supplyOrder, supplyRewardPreview, stageO
 import { BY_ID, GOGO, RULES, TRANSFORM } from "./data.ts";
 import { simulate, type CombatResult, type Slot } from "./combat.ts";
 import { recordMatch, getProfile, rankInfo } from "./profiles.ts";
+import { normalizeCosmetics } from "../client/finals-cosmetics.js";
 import {
   absorb, act, trapReward, addPlayer, pk, xpNeed, autoBless, autoCard, autoPick, botTurn, deployed, eliminate, encounterOf, hasBlessingChoice, isBossEncounter, isNpcRound, newMatch, npcReward, prepare, recordResult, reward, rerollCost, traitCounts,
   type Action, type Match, type Player,
@@ -81,9 +82,10 @@ export class Room {
   get humans() { return this.match.players.filter((p) => p.human); }
   get open() { return !this.started && this.match.players.length < LOBBY_CAPACITY; }
 
-  join(name: string, commander: string, conn: Conn): Player | null {
+  join(name: string, commander: string, conn: Conn, cosmetics?: unknown): Player | null {
     if (!this.open) return null;
     const p = addPlayer(this.match, name, true, commander);
+    p.cosmetics = normalizeCosmetics(cosmetics);
     this.conns.set(p.seat, conn);
     this.broadcastLobby();
     return p;
@@ -106,8 +108,8 @@ export class Room {
   }
 
   broadcastLobby(phase: "queue" | "locked" = "queue") {
-    const players = this.match.players.map(({ seat, name, commander, human, connected }) =>
-      ({ seat, name, commander, human, ready: connected }));
+    const players = this.match.players.map(({ seat, name, commander, cosmetics, human, connected }) =>
+      ({ seat, name, commander, cosmetics, human, ready: connected }));
     const clock = phase === "queue" && this.lobbyClock
       ? { ...this.lobbyClock, remaining: Math.max(0, this.lobbyClock.endsAt - Date.now()) / 1000 }
       : null;
@@ -373,7 +375,7 @@ export class Room {
       p.placement = place++;
     }
     const standings = players
-      .map((p) => ({ seat: p.seat, name: p.name, placement: p.placement!, human: p.human, commander: p.commander }))
+      .map((p) => ({ seat: p.seat, name: p.name, placement: p.placement!, human: p.human, commander: p.commander, cosmetics: p.cosmetics }))
       .sort((a, b) => a.placement - b.placement);
     for (const [seat, c] of this.conns) {
       const me = this.match.players[seat];
@@ -410,7 +412,7 @@ export class Room {
         traits: counts, eliminated: p.eliminated, placement: p.placement ?? null,
         items: p.items, card: p.card ? { rarity: p.card.rarity, rerolls: p.card.rerolls, options: p.card.options.map((id) => GOGO.cards.find((c) => c.id === id)) } : null, cardBuff: p.cardBuff ?? null, cardsTaken: (p.cardsTaken ?? []).map((id) => GOGO.cards.find((c) => c.id === id)).filter(Boolean), bless: p.bless?.[0] ? { uid: p.bless[0].uid, options: p.bless[0].options ?? null, left: p.bless.length } : null, picks: p.picks?.[0] ?? null, picksLeft: p.picks?.length ?? 0, reward: this.rewards.get(seat) ?? "",
       },
-      players: m.players.map((q) => ({ seat: q.seat, name: q.name, hp: Math.max(0, q.hp), shield: Math.round(pk(q).shield + pk(q).fortune), board: q.units.map((u) => ({ uid: u.uid, id: u.id, stars: u.stars, col: u.col, row: u.row, items: u.items, blessing: u.blessing })), traits: traitCounts(deployed(q)), eliminated: q.eliminated, level: q.level, commander: q.commander, human: q.human, rank: q.human ? rankInfo(getProfile(q.name).rp).label : "" })),
+      players: m.players.map((q) => ({ seat: q.seat, name: q.name, hp: Math.max(0, q.hp), shield: Math.round(pk(q).shield + pk(q).fortune), board: q.units.map((u) => ({ uid: u.uid, id: u.id, stars: u.stars, col: u.col, row: u.row, items: u.items, blessing: u.blessing })), traits: traitCounts(deployed(q)), eliminated: q.eliminated, level: q.level, commander: q.commander, cosmetics: q.cosmetics, human: q.human, rank: q.human ? rankInfo(getProfile(q.name).rp).label : "" })),
     };
   }
 

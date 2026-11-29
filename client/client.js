@@ -9,6 +9,8 @@ import { createCardDraw } from "./card-draw.js";
 import { createShopShowcase } from "./shop-showcase.js?v=2";
 import { createDuelBanners } from "./duel-banners.js";
 import { createFinalsBroadcast } from "./finals-broadcast.js";
+import { createFinalsLoadout } from "./finals-loadout.js";
+import { setTrainerPortrait } from "./finals-cosmetics.js";
 import { createLoadoutBench } from "./loadout-bench.js";
 import { createUnitInspector } from "./unit-inspector.js";
 import { createRivalRail } from "./rival-rail.js";
@@ -23,6 +25,8 @@ const $ = (id) => document.getElementById(id);
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
 const finalsBroadcast = createFinalsBroadcast($("over"));
+const finalsLoadout = createFinalsLoadout($("over").querySelector(".finals-loadout"), finalsBroadcast.updatePreview);
+let matchCosmetics = finalsLoadout.equipped;
 const COMBAT_LEAD_IN = .9;
 const qs = new URLSearchParams(location.search);
 let avatars = new Map(), lastViewed = null, lastAvatarSent = 0, walkKeys = { l: 0, r: 0, u: 0, d: 0, jump: false }, joy = { ix: 0, iz: 0 }, scouting = null, lastCombat = null;
@@ -54,7 +58,8 @@ function fit() {
   if (selUid !== null) renderInspector();
 }
 addEventListener("resize", fit);
-const show = (id) => {
+const show = (id, { preview = false } = {}) => {
+  $("over").toggleAttribute("data-preview", id === "over" && preview);
   if (id !== "lobby") arenaCall.clear();
   if (id !== "over") finalsBroadcast.clear();
   if (id !== "match") {
@@ -90,7 +95,7 @@ const show = (id) => {
   }
   if (id === "menu") Audio2.music("title");
   else pavilionStage.close();
-  if (id === "over") Audio2.music("victory_trainer");
+  if (id === "over" && !preview) Audio2.music("victory_trainer");
   for (const screen of document.querySelectorAll(".screen")) {
     if (screen.id !== "settingsPanel") screen.classList.toggle("hidden", screen.id !== id);
   }
@@ -160,6 +165,7 @@ async function loadData() {
   DATA.itemBy = Object.fromEntries((DATA.items || []).map((i) => [i.key, i]));
   await loadArtManifest(base);
   pavilionStage.setRoster(DATA.rules.commanders);
+  $("navCosmetics").disabled = !DATA.rules.commanders.length;
   initGallery({ DATA, show, defOf, emb, ric, portraitOf, roleName, prettyName, TIER_COLORS, TIER_NAME, RARITY_COLORS });
   if (!scene) {
     scene = await Scene3D.create($("view"), localStorage.quality || "High"); scene.setNumberContainer($("numbers")); scene.onEvolve = (v) => { Audio2.sfx("egg_hatch", 0.9); setTimeout(() => { Audio2.jingle("evolved", 0.9); Audio2.cry(v.cryKey || v.id, 1); }, 1100); }; $("quality").value = scene.qname; fit();
@@ -168,16 +174,32 @@ async function loadData() {
   setCommanderVisual(selectedCommander());
 }
 function setCommanderVisual(cid) {
-  const cm = (DATA.rules.commanders || []).find((c) => c.id === cid); if ($("cmdInfo") && cm) $("cmdInfo").textContent = cm.text; if ($("heroName")) $("heroName").textContent = cid; if ($("lmAvatar")) $("lmAvatar").style.backgroundImage = trainerAvatar(cid);
+  const cm = (DATA.rules.commanders || []).find((c) => c.id === cid); if ($("cmdInfo") && cm) $("cmdInfo").textContent = cm.text; if ($("heroName")) $("heroName").textContent = cid;
+  updateLobbyPortrait(cid);
   if (!$("cmdPicker").open) showLobbyModel(cid);
   const id = cid.toLowerCase(), d = defOf(id) || { role: "Caster", faction: "JJK", name: cid };
   scene && scene.setCommander(id, d, fRGB(d.faction));
+}
+function updateLobbyPortrait(cid) {
+  const image = trainerAvatar(cid);
+  setTrainerPortrait($("lmAvatar"), image, image === "none" ? cid.slice(0, 2).toUpperCase() : "", finalsLoadout.equipped.frame);
 }
 $("name").value = localStorage.name || "Player";
 $("helpBtn").onclick = () => $("helpPanel").classList.toggle("hidden");
 $("navPrep").onclick = pavilionStage.close;
 $("heroPlate").onclick = pavilionStage.open;
 $("navCollection").onclick = pavilionStage.open;
+$("navCosmetics").onclick = () => {
+  const commander = selectedCommander();
+  const rivals = DATA.rules.commanders.filter(({ id }) => id !== commander).slice(0, 7);
+  const standings = [
+    { seat: 0, placement: 1, name: $("name").value.trim() || "Player", commander, cosmetics: finalsLoadout.equipped },
+    ...rivals.map(({ id }, index) => ({ seat: index + 1, placement: index + 2, name: `Rival ${index + 1}`, commander: id })),
+  ];
+  finalsLoadout.reset();
+  show("over", { preview: true });
+  finalsBroadcast.show({ seat: 0, placement: 1, standings }, { preview: true });
+};
 $("navGallery").onclick = () => openGallery("hero"); $("sideGallery").onclick = () => openGallery("hero"); $("navEncy").onclick = () => openGallery("encyclopedia");
 $("modeBtn").onclick = () => $("modePanel").classList.toggle("hidden");
 for (const v of ["Beginner", "Intermediate", "Hard"]) { const b = document.createElement("button"); b.className = "lm-btn"; b.textContent = v; b.onclick = () => { $("difficulty").value = v; $("modeTxt").textContent = `Practice · ${v}`; $("modePanel").classList.add("hidden"); }; $("diffBtns").appendChild(b); }
@@ -196,7 +218,8 @@ function connect(mode) {
   socket.onopen = () => {
     if (ws !== socket) return;
     const commander = selectedCommander();
-    socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, difficulty: $("difficulty").value }));
+    matchCosmetics = finalsLoadout.equipped;
+    socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, cosmetics: matchCosmetics, difficulty: $("difficulty").value }));
     $("menuMsg").textContent = "";
     show(mode === "solo" ? "match" : "lobby");
     if (mode !== "solo") {
@@ -226,7 +249,15 @@ function connect(mode) {
 }
 $("solo").onclick = () => connect("solo");
 $("online").onclick = () => connect("online");
-$("again").onclick = () => leave();
+function closeCosmetics() {
+  show("menu");
+  updateLobbyPortrait(selectedCommander());
+  $("navCosmetics").focus();
+}
+$("again").onclick = () => $("over").hasAttribute("data-preview") ? closeCosmetics() : leave();
+$("over").addEventListener("keydown", (event) => {
+  if (!event.defaultPrevented && event.key === "Escape" && $("over").hasAttribute("data-preview")) closeCosmetics();
+});
 function leave() {
   const socket = ws;
   ws = null;
@@ -265,10 +296,17 @@ for (const [id, k] of [["volMaster", "master"], ["volMusic", "music"], ["volSfx"
 $("fullscreen").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 $("leave").onclick = leave;
 
+function useLocalCosmetics(players, seat) {
+  // Older servers do not echo the loadout on the local player's entry.
+  const own = players.find((player) => player.seat === seat);
+  if (own && !own.cosmetics) own.cosmetics = matchCosmetics;
+}
+
 function onMessage(m) {
   if (m.t === "lobby") {
     if (lastMode !== "online") return;
     if ($("lobby").classList.contains("hidden")) show("lobby");
+    useLocalCosmetics(m.players, m.you);
     arenaCall.update(m);
   } else if (m.t === "state") {
     if ($("match").classList.contains("hidden")) { show("match"); }
@@ -280,6 +318,7 @@ function onMessage(m) {
       if (m.phase === "Combat") $("banner").className = "";
     }
     syncPhaseClock(m, now, phaseChanged);
+    useLocalCosmetics(m.players, m.seat);
     state = m;
     if (m.phase === "Preparation") { combat = null; Audio2.music("route101"); } else if (m.phase === "Supply") combat = null;
     setCommanderVisual(m.you.commander);
@@ -297,6 +336,7 @@ function onMessage(m) {
     else if (m.spectate === scouting && m.round === state?.round && state.phase === "Combat") spec = makeCombat(m, m.spectate);
     if (state?.phase === "Combat" && m.round === state.round) syncArenaRoute();
   } else if (m.t === "over") {
+    useLocalCosmetics(m.standings, m.seat);
     show("over");
     finalsBroadcast.show(m);
     lastRound = -1;

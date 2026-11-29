@@ -6,6 +6,7 @@ export interface Unit { uid: number; id: string; stars: number; col: number | nu
 export interface Player {
   seat: number; name: string; human: boolean; hp: number; gold: number; level: number; xp: number;
   units: Unit[]; shop: (string | null)[]; shopLocked: boolean; rerolled: boolean; commander: string;
+  cosmetics?: { frame: string; effect: string };
   eliminated: boolean; ready: boolean; streak: number; lastResult: "win" | "loss" | null; items: string[]; placement?: number; connected: boolean; picks?: string[][]; bless?: BlessingChoice[]; blessGiven?: boolean;
   cmd?: { used: number; water?: number; love?: number; trap?: { col: number; row: number } }; cardExtra?: number; card?: { rarity: string; options: string[]; rerolls: number[] }; cardBuff?: { hp: number; ad: number }; cardsTaken?: string[]; perks?: Perks;
 }
