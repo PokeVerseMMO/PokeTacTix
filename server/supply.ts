@@ -11,6 +11,44 @@ export const stageOf = (round: number) => Math.floor((Math.max(1, round) - 1) / 
 const GOLD_REWARD = 8;
 const rank: Record<string, number> = { Rare: 1, Epic: 2, Legendary: 3, Mega: 4 };
 
+type SupplyReward =
+  | { kind: "unit"; min: number; max: number; tag?: string }
+  | { kind: "item"; rarity: "Rare" | "Epic" | "Legendary" }
+  | { kind: "bless"; milestone: string }
+  | { kind: "gold" | "stone" | "mirror" | "special" };
+const rare = { kind: "item", rarity: "Rare" } as const;
+const epic = { kind: "item", rarity: "Epic" } as const;
+const legendary = { kind: "item", rarity: "Legendary" } as const;
+const goldReward = { kind: "gold" } as const;
+const evolutionStone = { kind: "stone" } as const;
+const mirrorDevice = { kind: "mirror" } as const;
+const megaStone = { kind: "special" } as const;
+const earlyRecruit = { kind: "unit", min: 2, max: 3 } as const;
+const rareRecruit = { kind: "unit", min: 4, max: 5, tag: "Rare recruit" } as const;
+
+// Priority order also determines which rewards are offered in a smaller lobby.
+const SUPPLY_POOLS: SupplyReward[][] = [
+  [earlyRecruit, rare, { kind: "unit", min: 1, max: 2 }, rare, goldReward, rare, earlyRecruit, goldReward],
+  [{ kind: "bless", milestone: "First" }, epic, evolutionStone, epic, evolutionStone, epic, goldReward, { kind: "unit", min: 3, max: 3 }],
+  [{ kind: "bless", milestone: "Second" }, legendary, mirrorDevice, legendary, epic, mirrorDevice, legendary, epic],
+  [{ kind: "bless", milestone: "Final" }, megaStone, legendary, rareRecruit, megaStone, legendary, rareRecruit, legendary],
+];
+const supplyPool = (stage: number) => SUPPLY_POOLS[Math.max(1, Math.min(stage, SUPPLY_POOLS.length)) - 1];
+
+export function supplyRewardPreview(stage: number) {
+  return [...new Set(supplyPool(stage).map((reward) => {
+    switch (reward.kind) {
+      case "unit": return reward.tag === "Rare recruit" ? "Rare recruits" : "Pokémon recruits";
+      case "item": return reward.rarity + " equipment";
+      case "bless": return "Blessing Crystal";
+      case "gold": return GOLD_REWARD + " gold";
+      case "stone": return "Evolution Stones";
+      case "mirror": return "Mirror Devices";
+      case "special": return "Mega Stones";
+    }
+  }))];
+}
+
 const pickFrom = <T,>(m: Match, a: T[]): T => a[Math.floor(m.rng() * a.length)];
 function shuffle<T>(m: Match, a: T[]) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(m.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
@@ -23,13 +61,18 @@ export function buildSupply(m: Match, stage: number, n: number): SupplyEntry[] {
   const stone = () => { const s: any = pickFrom(m, STONES); return E({ kind: "stone", key: s.key, label: s.id, text: s.text, icon: s.icon ?? null, rarity: s.rarity }); };
   const mirror = () => E({ kind: "mirror", label: "Mirror Device", text: "Copy your best piece of equipment (bag or equipped).", icon: "art/types/Psychic.png" });
   const mega = () => { const s: any = pickFrom(m, SPECIAL_ITEMS.filter((x: any) => x.key.startsWith("mega_"))); return E({ kind: "special", key: s.key, label: s.id, text: s.text, icon: s.icon ?? null, rarity: "Mega" }); };
-  // listed by priority so a small lobby still sees the headline rewards
-  const t: (() => SupplyEntry)[] =
-    stage <= 1 ? [() => recruit(2, 3, "Recruit"), () => item("Rare"), () => recruit(1, 2, "Recruit"), () => item("Rare"), gold, () => item("Rare"), () => recruit(2, 3, "Recruit"), gold]
-    : stage === 2 ? [() => bless("First"), () => item("Epic"), stone, () => item("Epic"), stone, () => item("Epic"), gold, () => recruit(3, 3, "Recruit")]
-    : stage === 3 ? [() => bless("Second"), () => item("Legendary"), mirror, () => item("Legendary"), () => item("Epic"), mirror, () => item("Legendary"), () => item("Epic")]
-    : [() => bless("Final"), mega, () => item("Legendary"), () => recruit(4, 5, "Rare recruit"), mega, () => item("Legendary"), () => recruit(4, 5, "Rare recruit"), () => item("Legendary")];
-  return shuffle(m, t.slice(0, Math.max(2, n)).map((f) => f())).map((e, i) => ({ ...e, id: i + 1 }));
+  const entries = supplyPool(stage).slice(0, Math.max(2, n)).map((reward) => {
+    switch (reward.kind) {
+      case "unit": return recruit(reward.min, reward.max, reward.tag ?? "Recruit");
+      case "item": return item(reward.rarity);
+      case "bless": return bless(reward.milestone);
+      case "gold": return gold();
+      case "stone": return stone();
+      case "mirror": return mirror();
+      case "special": return mega();
+    }
+  });
+  return shuffle(m, entries).map((e, i) => ({ ...e, id: i + 1 }));
 }
 
 const SORT = (a: Player, b: Player) => a.hp - b.hp || a.seat - b.seat;

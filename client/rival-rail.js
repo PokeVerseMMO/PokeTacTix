@@ -1,3 +1,5 @@
+import { setTrainerPortrait } from "./finals-cosmetics.js";
+
 function element(tag, className, text = "") {
   const node = document.createElement(tag);
   node.className = className;
@@ -16,8 +18,8 @@ export function createRivalRail(rail, boardBar, announcement, { avatar, scout })
 
   function applyAvatar(node, player) {
     const image = avatar(player.commander);
-    node.style.backgroundImage = image;
-    node.textContent = image === "none" ? (player.commander || player.name || "?").trim().slice(0, 2).toUpperCase() : "";
+    const initials = image === "none" ? (player.commander || player.name || "?").trim().slice(0, 2).toUpperCase() : "";
+    setTrainerPortrait(node, image, initials, player.cosmetics?.frame);
     node.title = player.commander || "";
   }
 
@@ -25,7 +27,7 @@ export function createRivalRail(rail, boardBar, announcement, { avatar, scout })
     const li = element("li", "rival-entry");
     const button = element("button", "pl rival-trainer");
     const rank = element("span", "rival-rank");
-    const portrait = element("span", "rival-avatar");
+    const portrait = element("span", "rival-avatar trainer-frame");
     const name = element("span", "rival-name");
     const hp = element("span", "rival-hp"), shield = element("small", "rival-shield");
     const track = element("span", "rival-health"), fill = element("i", "");

@@ -1,0 +1,115 @@
+.trainer-frame[data-frame] {
+  --frame-edge: 50%;
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--frame-edge);
+  background: var(--frame-metal);
+  clip-path: var(--frame-cut, none);
+}
+#menu .lm-avatar[data-frame] { border: 0; }
+.trainer-frame-portrait {
+  position: absolute;
+  inset: max(2px, 7%);
+  display: grid;
+  place-items: center;
+  border-radius: var(--frame-edge);
+  background: #342642;
+  background-image: var(--trainer-image, none), radial-gradient(ellipse at 46% 32%, #684f84, #2a203b 80%);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px #ffe4f044;
+}
+.trainer-frame[data-frame]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: var(--frame-inlay);
+  inset: var(--frame-inset, 0);
+  clip-path: var(--inlay-cut, none);
+}
+.trainer-frame[data-frame="gilded"] {
+  --frame-edge: 26%;
+  --frame-cut: polygon(21% 0, 79% 0, 100% 21%, 100% 79%, 79% 100%, 21% 100%, 0 79%, 0 21%);
+  --frame-metal: conic-gradient(from 30deg, #e9bb76, #845346, #ffe2a5 36%, #93684e 48%, #ffeac1 70%, #9a6849 81%, #e9bb76);
+  --frame-inset: auto 43% -1%;
+  --frame-inlay: #ffeac1;
+  --inlay-cut: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.trainer-frame[data-frame="gilded"]::after { aspect-ratio: 1; }
+.trainer-frame[data-frame="blossom"] {
+  --frame-metal: conic-gradient(#ded8ff, #877ca8 25%, #f6b3d3 43%, #75538d 62%, #fddef0 80%, #ded8ff);
+  --frame-inset: -3% 73% 73% -3%;
+  --frame-inlay: radial-gradient(circle at 48% 48%, #fff3d6 9%, transparent 12%),
+    radial-gradient(ellipse at 50% 25%, #ffe2eb 11%, transparent 14%),
+    radial-gradient(ellipse at 22% 48%, #f4aed9 16%, transparent 20%),
+    radial-gradient(ellipse at 74% 42%, #f9bfdc 15%, transparent 19%),
+    radial-gradient(ellipse at 55% 69%, #e198d5 16%, transparent 20%);
+}
+.trainer-frame[data-frame="prism"] {
+  --frame-edge: 22%;
+  --frame-cut: polygon(10% 0, 79% 0, 100% 23%, 100% 76%, 90% 100%, 21% 100%, 0 77%, 0 24%);
+  --frame-metal: conic-gradient(from 58deg, #b3fff5, #557fb9 21%, #e1baff 33%, #9272b4 46%, #f5e1ff 68%, #637fae 80%, #b3fff5);
+  --frame-inlay: linear-gradient(140deg, transparent 69%, #d0fff6d9 71% 73%, transparent 74%),
+    linear-gradient(140deg, transparent 22%, #edd6ffcf 24% 26%, transparent 27%);
+}
+.trainer-frame[data-frame="prism"]::after { mask-image: linear-gradient(90deg, #000 0 17%, transparent 32% 66%, #000 84%); }
+.trainer-frame[data-frame="ember"] {
+  --frame-edge: 23%;
+  --frame-cut: polygon(21% 0, 79% 0, 97% 15%, 100% 59%, 86% 83%, 50% 100%, 14% 83%, 0 59%, 3% 15%);
+  --frame-metal: conic-gradient(from 11deg, #ffca8d, #6b342b 15%, #cd6749 28%, #ffaf76 48%, #7b302d 62%, #df8760 81%, #ffca8d);
+  --frame-inlay: linear-gradient(140deg, transparent 67%, #ffcb94a6 68% 71%, transparent 72%),
+    linear-gradient(220deg, transparent 67%, #ffcb94a6 68% 71%, transparent 72%);
+}
+.trainer-frame[data-frame="ember"]::after { mask-image: linear-gradient(0deg, #000 0 24%, transparent 38%); }
+.trainer-frame[data-frame="opal"] {
+  --frame-edge: 44% 58% 45% 55% / 57% 39% 61% 43%;
+  --frame-metal: conic-gradient(from 58deg, #d4fff1, #5daea6 22%, #c9f6de 38%, #8c9dbe 58%, #b5f5da 73%, #5c95a4 91%, #d4fff1);
+  --frame-inset: 7% 14% 80% 59%;
+  --frame-inlay: radial-gradient(ellipse, #effff6 5%, #b5f0ddbc 38%, transparent 72%);
+  box-shadow: 0 1px 6px #131329, 0 0 7px #8de8c543;
+}
+.trainer-frame[data-frame="opal"]::after { transform: rotate(20deg); }
+.trainer-frame[data-frame="astral"] {
+  --frame-edge: 48% 48% 24% 24% / 34% 34% 18% 18%;
+  --frame-metal: conic-gradient(from -35deg, #e8e3ff, #7466a7 19%, #b7c5fc 28%, #524576 48%, #c6baf1 63%, #7d87c2 83%, #e8e3ff);
+  --frame-inset: 0 42% 84%;
+  --frame-inlay: #efe5ff;
+  --inlay-cut: polygon(50% 0, 65% 34%, 100% 50%, 65% 65%, 50% 100%, 34% 65%, 0 50%, 34% 34%);
+}
+
+.finals-custom-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.finals-loadout[hidden] { display: none; }
+.finals-loadout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 13px;
+  min-height: 78px;
+  padding: 9px 19px;
+  border-bottom: 1px solid #886683;
+  background: #332540;
+}
+.finals-loadout label { display: grid; gap: 4px; color: var(--finals-muted); font-size: 12px; font-weight: 750; }
+.finals-loadout select {
+  min-width: 160px;
+  min-height: 34px;
+  padding: 4px 9px;
+  border: 1px solid #91728f;
+  border-radius: 5px;
+  background: #281d36;
+  color: var(--finals-ink);
+  font: 750 14px / 1.2 "Segoe UI", system-ui, sans-serif;
+}
+.finals-loadout .finals-actions { align-self: end; }
+.finals-loadout #finalsEquip { min-height: 34px; }
+#finalsEquip:not(:disabled) { background: #f4d29b; color: #2b1f30; border-color: #f4d6ab; }
+#finalsEquip:not(:disabled):hover { background: #ffe2b2; }
+.finals-loadout .finals-avatar { width: 57px; height: 57px; }
+.finals-loadout-status { align-self: end; min-height: 30px; color: var(--finals-gold); font-size: 13px; }
+#over[data-preview] .finals-main { height: min(520px, calc(100cqh - 224px)); }
+#over[data-preview] #finalsReplay { background: #57405d; border-color: #c096b0; }
+#over[data-preview] #finalsReplay:hover { background: #6c506b; }
+#over[data-preview] #again { background: #3d2c4a; color: #fff0f6; border-color: #936c91; }
+#over[data-preview] #again:hover { background: #543b55; border-color: #ecc4a3; }

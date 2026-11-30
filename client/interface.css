@@ -211,13 +211,6 @@
 #menu .lm-plate:hover b { color: var(--champagne); }
 #menu .lm-plate i { color: var(--champagne); font-size: 20px; }
 #menu .lm-plate:is(:hover,:focus-visible) { border-color: var(--champagne); box-shadow: var(--panel-shadow); transform: none; }
-#menu .lm-picker { padding: 17px; }
-#menu .lm-picker .ph { color: var(--champagne); align-items: center; }
-#menu .lm-picker .cmd { width: 100%; min-height: 90px; border: 1px solid var(--line-soft); background: #193a35; }
-#menu .lm-picker .cmd.sel { border-color: var(--champagne); background: #235247; box-shadow: inset 3px 0 var(--champagne); }
-#menu .lm-picker .cmd .cav { width: 52px; height: 52px; border: 1px solid var(--line); }
-#menu .lm-picker .cmd .cmd-copy { margin: 0; }
-#menu .lm-picker .cmd .cmd-copy span { color: var(--ui-muted); }
 
 #menu .lm-nav {
   left: 0;
@@ -438,37 +431,21 @@
 }
 #timerPrevious { visibility: hidden; }
 
-#roundStrip {
-  top: 129px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: max-content;
-  height: auto;
+#combatWait {
+  justify-self: start;
+  margin-left: 8px;
   pointer-events: none;
 }
-#rDmg {
-  position: static;
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  padding: 6px 9px;
-  color: var(--ui-muted);
-  background: var(--score-surface);
-  border: 1px solid var(--line-soft);
+#combatWait:not(:empty), #combatWeather:not(:empty) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  font-size: 11px;
-  white-space: nowrap;
-  line-height: 1.3;
+  background: var(--score-surface);
+  color: var(--champagne);
+  font-size: 14px;
+  font-weight: 700;
 }
-
-#rDmg b { color: var(--champagne); }
-#rDmg i { color: #ffa98e; font-size: inherit; }
-#rIcons { position: static; gap: 4px; }
-#rIcons .ri { width: 40px; height: 28px; gap: 4px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--score-surface); }
-#rIcons .ri.cur { border-color: var(--phase-color); box-shadow: 0 0 11px var(--phase-wash); }
-#rIcons .ri img { width: 16px; height: 16px; }
-#rIcons .ri small { position: static; color: var(--paper); font-size: 10px; }
+#combatWeather { white-space: nowrap; }
 
 #topRight { top: 12px; right: 23px; height: 56px; gap: 6px; }
 #topRight .hudbox {
@@ -673,17 +650,13 @@
   .synergy-tile.flash { animation: none; }
 }
 
-#supplyPanel, #cardDetails, #cmdDetails {
+#cardDetails {
   background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 5px;
   box-shadow: var(--panel-shadow);
 }
 
-#pickPanel .opt, #blessPanel .opt { background: var(--glass); border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: var(--panel-shadow); }
-#supplyPanel { top: 171px; }
-#supplyPanel .sc2 { background: var(--score-raised); }
-#cmdSkill { border-color: var(--phase-color); box-shadow: 0 0 0 2px var(--score-raised); }
 
 /* The shop stays available during combat in a shorter dock. */
 #tray {
@@ -1062,7 +1035,7 @@ body:is(.carding, .scouting, .supplying, .modalpick) #duelCue { visibility: hidd
 }
 
 /* Gallery, matchmaking and settings. */
-#gallery, #lobby {
+#gallery {
   background: linear-gradient(160deg, #0c1828ec, #0a1426f8), url("art/environment/blossom-overlook.webp") center / cover;
 }
 
@@ -1078,23 +1051,6 @@ body:is(.carding, .scouting, .supplying, .modalpick) #duelCue { visibility: hidd
 .hgrid .hlab, .hgrid .hgh { color: var(--ui-muted); }
 .glit.on i, .ghp.on { box-shadow: 0 0 0 2px var(--champagne), 0 0 14px #e5be6d57; }
 
-#lobby .menuPanel { width: min(600px, 86%); max-height: calc(100% - 42px); overflow: auto; }
-#lobbyList { display: grid; gap: 5px; width: 100%; margin: 10px auto 18px; }
-#lobbyList div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 11px;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
-  background: #213449;
-  text-align: left;
-  font-size: 15px;
-}
-
-#lobbyList small, #lobbyList span { color: var(--ui-muted); font-size: 12px; }
-#lobby .sub { color: var(--ui-muted); font-size: 14px; line-height: 1.4; }
 #cardPanel {
   --draw-tier: #c7dcff;
   position: absolute;

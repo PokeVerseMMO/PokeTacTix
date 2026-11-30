@@ -17,19 +17,22 @@ export class Lobby3D {
     requestAnimationFrame(tick);
   }
   async show(id) {
-    if (this.id === id) return;
-    this.id = id;
-    if (this.cur) {
-      this.scene.remove(this.cur.root);
-      this.cur = null;
+    if (this.id !== id) {
+      this.id = id;
+      if (this.cur) {
+        this.scene.remove(this.cur.root);
+        this.cur = null;
+      }
     }
     let e = this.cache.get(id);
     if (!e) { e = this.load(id); this.cache.set(id, e); }
     const m = await e;
-    if (!m || this.id !== id || this.cur === m) return;
+    if (!m || this.id !== id) return false;
+    if (this.cur === m) return true;
     this.cur = m; this.scene.add(m.root); this.t = 0; this.pose(m, 0);
     const bb = new THREE.Box3().setFromObject(m.root), h = bb.max.y - bb.min.y, c = bb.getCenter(new THREE.Vector3());
     m.root.rotation.y = -0.25; this.cam.position.set(c.x, c.y + h * 0.04, c.z + h * 2.15); this.cam.lookAt(c.x, c.y, c.z);
+    return true;
   }
   async load(id) {
     try {

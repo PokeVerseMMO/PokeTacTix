@@ -2,12 +2,20 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { buildArena, boardXZ, benchXZ, BENCH_TOP, COLS, ROWS, BENCH, R } from "./arena.js";
 import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js";
+import { DEFAULT_ARENA_SKIN, normalizeArenaSkin } from "./arena-skin-catalog.js";
+import { buildArenaSkin, loadArenaSkinArt, skinCameraTarget } from "./arena-skin-scene.js";
 import { UnitVisual, Effects, uiTex, measureSprite } from "./units.js?v=2";
-import { CombatFeedback } from "./combat-feedback.js";
+import { CombatFeedback } from "./combat-feedback.js?v=2";
 import { styleOf, artPath, ART } from "./art.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 const TRAINER_LOADER = new GLTFLoader(), MOTION_CACHE = new Map();
 const TERRACE_ROWS = [boardXZ(0, 0).z, boardXZ(0, ROWS - 1).z];
+const WEATHER_FX = {
+  sun: ["Sun", "rgba(255,170,40,.16)"],
+  rain: ["Rain", "rgba(60,110,200,.20)"],
+  sandstorm: ["Sandstorm", "rgba(190,150,70,.22)"],
+  snow: ["Snow", "rgba(210,235,255,.18)"],
+};
 
 function benchMarkTexture(engraving) {
   const canvas = document.createElement("canvas");
@@ -77,7 +85,13 @@ export class Scene3D {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.5, 400);
-    this.arena = terraceArt ? buildVerdantTerrace(this.scene, q, terraceArt) : buildArena(this.scene, q);
+    this.defaultArena = terraceArt ? buildVerdantTerrace(this.scene, q, terraceArt) : buildArena(this.scene, q);
+    this.arena = this.defaultArena;
+    this.defaultArenaNodes = [...this.scene.children];
+    this.defaultBackground = this.scene.background;
+    this.defaultFog = this.scene.fog;
+    this.terraceAvailable = Boolean(terraceArt);
+    this.arenaSkinId = DEFAULT_ARENA_SKIN;
     this.benchXZ = this.arena.benchXZ || benchXZ;
     this.cameraTarget = terraceArt ? terraceTarget : new THREE.Vector3(0.2, 0, 1.0);
     this.useTerraceCamera = !!terraceArt;
@@ -89,6 +103,44 @@ export class Scene3D {
     this.buildTiles(); this.resize(); this.commanderVisual = null;
     this.shakeT = 0;
   }
+  async setArenaSkin(skinId) {
+    const id = normalizeArenaSkin(skinId);
+    if (id === this.arenaSkinId) return id;
+    let selected = id;
+    if (id !== DEFAULT_ARENA_SKIN) {
+      try {
+        const texture = await loadArenaSkinArt(id);
+        this.skinArena ??= buildArenaSkin(this.scene, QUALITY[this.qname]);
+        this.skinArena.select(id, texture);
+      } catch (error) {
+        console.warn("Arena artwork is unavailable. Using the default arena.", error);
+        selected = DEFAULT_ARENA_SKIN;
+      }
+    }
+    if (selected === this.arenaSkinId) return selected;
+    const useSkin = selected !== DEFAULT_ARENA_SKIN;
+    for (const node of this.defaultArenaNodes) node.visible = !useSkin;
+    if (this.skinArena) this.skinArena.root.visible = useSkin;
+    this.scene.background = useSkin ? null : this.defaultBackground;
+    this.scene.fog = useSkin ? null : this.defaultFog;
+    this.arenaSkinId = selected;
+    this.arena = useSkin ? this.skinArena : this.defaultArena;
+    this.benchXZ = this.arena.benchXZ || benchXZ;
+    this.useTerraceCamera = useSkin || this.terraceAvailable;
+    this.cameraTarget = useSkin ? skinCameraTarget : this.terraceAvailable ? terraceTarget : new THREE.Vector3(0.2, 0, 1.0);
+    this.camera.clearViewOffset();
+    this.cameraUp.set(0, 0, 0);
+    if (this.oppPod) this.scene.remove(this.oppPod);
+    this.oppPod = null;
+    for (let i = 0; i < this.benchHi.length; i++) {
+      const { x, z } = this.benchXZ(i);
+      this.benchHi[i].position.set(x, BENCH_TOP + .08, z);
+      this.benchEtch[i].position.set(x, BENCH_TOP + .08, z);
+    }
+    this.resize();
+    return selected;
+  }
+  setArenaPhase(phase) { this.arena.setPhase?.(phase); }
   setNumberContainer(el) { this.feedback = new CombatFeedback(el); }
   buildTiles() {
     this.tiles = [];
@@ -122,7 +174,7 @@ export class Scene3D {
       this.benchEtch.push(etch);
     }
   }
-  setGrid({ mode, hoverCell, hoverBench, flip, shop }) { // mode: 'prep' | 'drag' | 'combat'
+  setGrid({ mode, hoverCell, hoverBench, flip, shop, commander }) { // mode: 'prep' | 'drag' | 'combat'
     this.tileGroup.visible = mode !== "combat";
     for (const t of this.tiles) {
       const mine = t.row < 4, hov = hoverCell && hoverCell.col === t.col && hoverCell.row === t.row;
@@ -141,11 +193,20 @@ export class Scene3D {
         t.fill.material.color.set(0xffc980);
         t.fill.material.opacity = .19;
       }
+      if (commander) {
+        const chosen = commander.selectedCell?.col === t.col && commander.selectedCell.row === t.row;
+        t.line.visible = true;
+        t.line.material.color.setHex(mine ? (chosen ? 0xffd08e : 0xe8d3ff) : 0xe8fbff);
+        t.line.material.opacity = mine ? 1 : .1;
+        t.fill.material.color.setHex(chosen ? 0xffbd78 : 0x56396f);
+        t.fill.material.opacity = chosen ? .77 : mine ? .43 : 0;
+        mk.opacity = 0;
+      }
     }
     this.benchHi.forEach((mark, i) => {
-      const match = shop?.matches.has(i);
+      const match = !commander && shop?.matches.has(i);
       const free = shop && i >= shop.occupied;
-      mark.material.opacity = match ? 1 : shop?.landing === i ? .64 : mode === "drag" ? (hoverBench === i ? .93 : free ? .38 : 0) : 0;
+      mark.material.opacity = commander ? 0 : match ? 1 : shop?.landing === i ? .64 : mode === "drag" ? (hoverBench === i ? .93 : free ? .38 : 0) : 0;
       mark.visible = mark.material.opacity > 0;
       this.benchEtch[i].visible = Boolean(free && !mark.visible);
     });
@@ -301,14 +362,15 @@ export class Scene3D {
         this.fx.burst(c, 0xff2a55, 40, 4.5); this.fx.ring(v.worldPos(0.1), 0xff2a55, 4.5); this.shake(0.3); this.feedback?.number(v.worldPos(4.6), key, "callout", "", "Gigantamax!");
       } else { v.giantT = 1; this.fx.burst(c, 0xff7a9a, 22, 3); this.fx.ring(v.worldPos(0.1), 0xff7a9a, 2.5); }
     }
-    else if (kind === "weather") this.setWeatherFx(data.name);
     else if (kind === "buff" && v) this.fx.burst(v.worldPos(1.0), data.name === "control" ? 0xff6bd6 : 0xffd66b, 16, 2);
   }
   setWeatherFx(name) {
-    const T = { sun: "rgba(255,170,40,.16)", rain: "rgba(60,110,200,.20)", sandstorm: "rgba(190,150,70,.22)", snow: "rgba(210,235,255,.18)" };
-    let el = document.getElementById("weatherTint");
-    if (!el) { el = document.createElement("div"); el.id = "weatherTint"; el.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:4;transition:background .6s;font:700 14px system-ui;color:#fff;text-shadow:0 1px 3px #000;text-align:center;padding-top:64px"; document.body.appendChild(el); }
-    const on = name && name !== "none"; el.style.background = on ? T[name] ?? "transparent" : "transparent"; el.textContent = on ? "Weather: " + name.toUpperCase() : "";
+    const weather = WEATHER_FX[name];
+    const indicator = document.getElementById("combatWeather");
+    const label = weather ? "Weather · " + weather[0] : "";
+    if (indicator && indicator.textContent !== label) indicator.textContent = label;
+    const tint = document.getElementById("weatherTint");
+    if (tint) tint.style.backgroundColor = weather?.[1] ?? "transparent";
   }
   // Showdown-style move art by the attacker's type (art/fx).
   moveFx(v, tg, big) {
@@ -328,7 +390,8 @@ export class Scene3D {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     if (this.useTerraceCamera) {
-      frameTerrace(this.camera, w/h);
+      if (this.arena.frameCamera) this.arena.frameCamera(this.camera, w / h);
+      else frameTerrace(this.camera, w / h);
       this.basePos = this.camera.position.clone();
       return;
     }
@@ -354,14 +417,30 @@ export class Scene3D {
     }
     return best;
   }
-  // commander-skill markers: [{key, cell:{col,row}|{bench:i}, color}] rings drawn under heroes / on the trap cell
+  // Commander marks are rings drawn under Pokémon and on the trap cell.
   setMarks(list) {
-    this.marks ||= new Map(); const want = new Set(list.map((m) => m.key));
-    for (const [k, m] of this.marks) if (!want.has(k)) { this.scene.remove(m); this.marks.delete(k); }
+    this.marks ||= new Map();
+    const want = new Set(list.map((mark) => mark.key));
+    for (const [key, ring] of this.marks) if (!want.has(key)) {
+      this.scene.remove(ring);
+      ring.material.dispose();
+      this.marks.delete(key);
+    }
     for (const it of list) {
-      let m = this.marks.get(it.key);
-      if (!m) { m = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.07, 8, 32), new THREE.MeshBasicMaterial({ color: it.color, transparent: true, opacity: 0.9, depthWrite: false })); m.rotation.x = Math.PI / 2; this.scene.add(m); this.marks.set(it.key, m); }
-      m.material.color.set(it.color); const w = this.worldOf(it.cell, false); m.position.set(w.x, w.y + 0.08, w.z); m.userData.pulse = it.key.startsWith("trap");
+      let ring = this.marks.get(it.key);
+      if (!ring) {
+        this.markGeometry ??= new THREE.TorusGeometry(0.52, 0.07, 8, 32);
+        ring = new THREE.Mesh(this.markGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+        ring.rotation.x = Math.PI / 2;
+        this.scene.add(ring);
+        this.marks.set(it.key, ring);
+      }
+      const target = Boolean(it.style);
+      ring.material.color.set(it.color);
+      ring.material.opacity = it.style === "candidate" ? .8 : .96;
+      ring.scale.setScalar(it.style === "selected" ? 1.47 : target ? 1.29 : 1);
+      const w = this.worldOf(it.cell, false);
+      ring.position.set(w.x, w.y + (target ? .09 : .075), w.z);
     }
   }
   pickBench(cx, cy) {
@@ -420,10 +499,10 @@ export class Scene3D {
       w.tgt = r;
     }
   }
-  frame() {
+  frame(arenaVisible = true) {
     const elapsed = this.clock.getDelta();
     const dt = Math.min(0.05, elapsed); this.t += dt;
-    this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt); this.fx.update(dt);
+    this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt, arenaVisible); this.fx.update(dt);
     if (this.useTerraceCamera) this.cameraUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     for (const v of this.units.values()) v.update(dt, this.t, this.cameraUp);
     if (this.commanderVisual) this.commanderVisual.update(dt, this.t);

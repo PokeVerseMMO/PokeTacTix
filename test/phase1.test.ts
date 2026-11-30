@@ -95,6 +95,50 @@ test("economy: base + win/loss + interest (cap 5) + streak bonuses", () => {
   rules.recordResult(p, true); assert.strictEqual(p.streak, 1); rules.recordResult(p, false); assert.strictEqual(p.streak, -1);
 });
 
+test("ranked lobby frees departing seats and reveals its final roster before preparation", () => {
+  type Queue = {
+    phase: string;
+    capacity: number;
+    you: number;
+    clock: { endsAt: number; remaining: number } | null;
+    players: { seat: number; name: string; human: boolean; ready: boolean }[];
+  };
+  const room = new Room("ranked-lobby");
+  room.ranked = true;
+  const endsAt = Date.now() + 15000;
+  room.lobbyClock = { endsAt, duration: 15 };
+  const packets: Queue[] = [];
+  const quiet = { send() {}, close() {} };
+  room.join("Ari", "Blue", quiet);
+  const leaving = room.join("Rei", "Misty", quiet)!;
+  const staying = room.join("Ren", "Brock", { send: (packet) => packets.push(packet as Queue), close() {} })!;
+  assert.equal(packets.at(-1)!.you, 2);
+  room.leave(leaving.seat);
+  assert.equal(staying.seat, 1);
+  const next = room.join("Mika", "Joy", quiet)!;
+  assert.equal(next.seat, 2);
+  const queued = packets.at(-1)!;
+  assert.equal(queued.you, 1);
+  assert.equal(queued.clock!.endsAt, endsAt);
+  assert.ok(queued.clock!.remaining > 0 && queued.clock!.remaining <= 15);
+  assert.deepEqual(queued.players.map((player) => player.name), ["Ari", "Ren", "Mika"]);
+  assert.ok(queued.players.every((player) => player.human && player.ready));
+
+  room.start();
+  try {
+    const locked = packets.at(-1)!;
+    assert.equal(locked.phase, "locked");
+    assert.equal(locked.capacity, 8);
+    assert.equal(locked.clock, null);
+    assert.equal(locked.players.filter((player) => !player.human).length, 5);
+    assert.equal(room.match.round, 0);
+    room.handle(staying.seat, { a: "ready" });
+    assert.equal(staying.ready, false);
+  } finally {
+    if (room.timer) clearTimeout(room.timer);
+  }
+});
+
 test("eight players, bots, ghost battles: match runs to a single winner", async () => {
   const room = new Room("t", "Intermediate", 99); room.started = true;
   const m = room.match; for (let i = 0; i < 8; i++) rules.addPlayer(m, "Bot" + i, false, "Blue");

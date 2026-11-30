@@ -1,4 +1,6 @@
 import { artPath } from "./art.js";
+import { DEFAULT_COSMETIC, normalizeCosmetics, setTrainerPortrait, VICTORY_EFFECTS } from "./finals-cosmetics.js";
+import { createVictoryEffects, VICTORY_EFFECT_MS } from "./finals-victory-effects.js";
 
 const ordinal = (n) => n + ({ 1: "st", 2: "nd", 3: "rd" }[n] || "th");
 const rankedPlace = (n) => Number.isInteger(n) && n >= 1 && n <= 8;
@@ -18,6 +20,8 @@ export function createFinalsBroadcast(root) {
   const podium = root.querySelector("#finalsPodium");
   const stage = root.querySelector(".finals-stage");
   const sparks = root.querySelector(".finals-sparks");
+  const victoryEffects = createVictoryEffects(root.querySelector(".finals-custom-effects"), stage);
+  const previewAvatar = root.querySelector(".finals-loadout .finals-avatar");
   const selected = root.querySelector(".finals-selection");
   const replay = root.querySelector("#finalsReplay");
   const yourFinish = root.querySelector("#finalsYourFinish");
@@ -28,8 +32,7 @@ export function createFinalsBroadcast(root) {
 
   function avatar(node, player) {
     const head = artPath("trainers", trainerKey(player.commander) + "_head");
-    node.style.backgroundImage = head ? `url("${head}")` : "";
-    node.textContent = head ? "" : player.commander.slice(0, 2).toUpperCase();
+    setTrainerPortrait(node, head ? `url("${head}")` : "", head ? "" : player.commander.slice(0, 2).toUpperCase(), player.cosmetics.frame);
   }
 
   function spotlight(place) {
@@ -59,6 +62,7 @@ export function createFinalsBroadcast(root) {
     timers = [];
     animations = [];
     sparks.replaceChildren();
+    victoryEffects.clear();
     root.removeAttribute("data-revealing");
   }
 
@@ -67,8 +71,16 @@ export function createFinalsBroadcast(root) {
     const places = [...seats.keys()].sort((a, b) => b - a);
     if (!places.length) return;
     select(entries.find(({ player }) => player.placement === places.at(-1)));
+    const winner = entries.find(({ player }) => player.placement === 1)?.player;
+    const effect = winner?.cosmetics.effect ?? DEFAULT_COSMETIC;
+    const customEffect = seats.has(1) && effect !== DEFAULT_COSMETIC;
     const summary = places.map((place) => `${ordinal(place)}, ${seats.get(place).name}`).join(". ");
-    if (reducedMotion.matches) { announcement.textContent = summary; return; }
+    const result = customEffect ? `${summary}. Victory effect: ${VICTORY_EFFECTS[effect]}.` : summary;
+    if (reducedMotion.matches) {
+      if (customEffect) victoryEffects.play(effect, seats.get(1).step, 0, true);
+      announcement.textContent = result;
+      return;
+    }
 
     root.dataset.revealing = "";
     for (const [index, place] of places.entries()) {
@@ -84,8 +96,10 @@ export function createFinalsBroadcast(root) {
       ], timing));
       timers.push(setTimeout(() => spotlight(place), delay));
     }
-    if (seats.has(1)) {
-      const delay = 450 + (places.length - 1) * 390;
+    const delay = 450 + (places.length - 1) * 390;
+    if (customEffect) {
+      victoryEffects.play(effect, seats.get(1).step, delay, false);
+    } else if (seats.has(1)) {
       for (let i = 0; i < 16; i++) {
         const ray = i * 2.39996;
         const x = Math.cos(ray) * (39 + (i % 5) * 14), y = Math.sin(ray) * (21 + (i % 4) * 12) - 47;
@@ -101,8 +115,8 @@ export function createFinalsBroadcast(root) {
     }
     timers.push(setTimeout(() => {
       clearCeremony();
-      announcement.textContent = summary;
-    }, 1080 + places.length * 330));
+      announcement.textContent = result;
+    }, customEffect ? delay + VICTORY_EFFECT_MS : 1080 + places.length * 330));
   }
 
   function createSeat(entry) {
@@ -139,7 +153,7 @@ export function createFinalsBroadcast(root) {
     step.append(medal, caption);
     button.append(figure, step);
     button.onclick = () => { clearCeremony(); select(entry, true); };
-    seats.set(player.placement, { button, figure, medal, caption, name: player.name });
+    seats.set(player.placement, { button, figure, medal, caption, step, name: player.name });
     podium.append(button);
   }
 
@@ -153,24 +167,28 @@ export function createFinalsBroadcast(root) {
     detail.textContent = rank.ranked && rank.delta ? `${rank.rp} total RP` : "RP unchanged";
   }
 
-  function show(match) {
+  function show(match, { preview = false } = {}) {
     clearCeremony();
+    announcement.textContent = "";
     seats.clear();
     standings.replaceChildren();
     podium.replaceChildren();
-    title.textContent = match.placement === 1 ? "You won the match" : `You placed ${ordinal(match.placement)}`;
+    root.querySelector(".finals-header p").textContent = preview ? "Night Finals" : "Match complete";
+    root.querySelector(".finals-stage h3").textContent = preview ? "Podium preview" : "Podium";
+    title.textContent = preview ? "Finals Cosmetics" : match.placement === 1 ? "You won the match" : `You placed ${ordinal(match.placement)}`;
+    root.querySelector(".finals-loadout").hidden = !preview;
     renderRank(match.rank);
     const players = [...match.standings].sort((a, b) => a.placement - b.placement);
     root.querySelector("#finalsCount").textContent = `${players.length} ${players.length === 1 ? "trainer" : "trainers"}`;
     entries = players.map((p) => {
-      const player = { ...p, commander: p.commander || "Trainer" };
+      const player = { ...p, commander: p.commander || "Trainer", cosmetics: normalizeCosmetics(p.cosmetics) };
       const mine = Number.isInteger(match.seat) && Number.isInteger(p.seat) ? match.seat === p.seat : player.placement === match.placement;
       const item = element("li", "finals-place"), row = element("button", "finals-row");
       row.type = "button";
       row.dataset.place = player.placement;
       row.classList.toggle("me", mine);
       const rank = rankedPlace(player.placement) ? String(player.placement) : "—";
-      const icon = element("span", "finals-avatar");
+      const icon = element("span", "finals-avatar trainer-frame");
       icon.setAttribute("aria-hidden", "true");
       avatar(icon, player);
       row.append(element("span", "finals-medal", rank), icon, element("strong", "finals-name", player.name),
@@ -178,7 +196,7 @@ export function createFinalsBroadcast(root) {
       if (mine) row.append(element("span", "finals-you", "You"));
       item.append(row);
       standings.append(item);
-      const entry = { player, row, mine };
+      const entry = { player, row, icon, mine };
       row.onclick = () => { clearCeremony(); select(entry, true); };
       if (rankedPlace(player.placement) && player.placement <= 3 && !seats.has(player.placement)) createSeat(entry);
       return entry;
@@ -190,7 +208,19 @@ export function createFinalsBroadcast(root) {
     stage.dataset.empty = String(!seats.size);
     select(champion ?? own ?? entries[0]);
     title.focus({ preventScroll: true });
-    if (seats.size) playCeremony();
+    if (preview && own) avatar(previewAvatar, own.player);
+    if (!preview && seats.size) playCeremony();
+  }
+
+  function updatePreview(loadout) {
+    const own = entries.find((entry) => entry.mine);
+    if (!own) return;
+    const cosmetics = normalizeCosmetics(loadout);
+    if (own.player.cosmetics.effect !== cosmetics.effect) clearCeremony();
+    own.player.cosmetics = cosmetics;
+    avatar(own.icon, own.player);
+    avatar(previewAvatar, own.player);
+    if (active === own) avatar(selected.querySelector(".finals-avatar"), own.player);
   }
 
   yourFinish.onclick = () => {
@@ -201,5 +231,5 @@ export function createFinalsBroadcast(root) {
   };
   replay.onclick = playCeremony;
 
-  return { show, clear: clearCeremony };
+  return { show, updatePreview, clear: clearCeremony };
 }

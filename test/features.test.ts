@@ -139,8 +139,13 @@ test("equipment rewards offer three choices and the pick goes into the bag", () 
   rules.reward(m, p, 4, true);
   assert.strictEqual(p.picks![0].length, 3, "three options");
   assert.ok(new Set(p.picks![0]).size === 3, "options are distinct");
+  const before = p.items.length;
+  assert.strictEqual(rules.act(m, p, { a: "ready" }).ok, false);
+  assert.strictEqual(p.ready, false);
+  assert.strictEqual(p.items.length, before, "failed Ready leaves the bag unchanged");
   assert.strictEqual(rules.act(m, p, { a: "pick", item: "nonsense" } as any).ok, false);
-  const choice = p.picks![0][1]; const before = p.items.length;
+  const choice = p.picks![0][1];
   assert.ok(rules.act(m, p, { a: "pick", item: choice } as any).ok);
-  assert.ok(p.items.includes(choice) && p.items.length > before - 1 && !p.picks!.length, "picked item is in the bag");
+  assert.ok(p.items.includes(choice) && p.items.length === before + 1 && !p.picks!.length, "picked item is in the bag");
+  assert.ok(rules.act(m, p, { a: "ready" }).ok);
 });

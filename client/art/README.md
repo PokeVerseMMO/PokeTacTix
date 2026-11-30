@@ -109,6 +109,10 @@ Sprites: creeps are drawn ~3 world units tall and bosses ~4.2, so give them 768 
 
 - `client/art/bonus-cards/<card id>.webp` provides the full illustration for the draw and the Pokémon Cards gallery. Use the ID from `data/pokemon/cards.json`. If the illustration is unavailable, the card uses its existing icon.
 
+### Stage Supply
+
+- Put a WebP in `client/art/supply/<reward key>.webp` to add a Spotlight Vault illustration alongside the reward's existing game icon. Use the item key, `bless`, or `gold`. Recruit cards use the Pokémon's portrait or battle sprite.
+
 ### Synergy crests
 
 - Put a transparent square WebP in `client/art/ui/synergies/<trait key>.webp` to add a crest. Use the lowercase type or role key, such as `grass.webp` or `fighter.webp` for Striker. The client uses the existing type or role icon when the crest is unavailable.

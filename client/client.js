@@ -1,5 +1,6 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=4";
+import { Scene3D } from "./scene.js?v=7";
+import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
 import { portrait, iconSvg, loadArtManifest, artPath } from "./art.js";
@@ -8,14 +9,26 @@ import { createCardDraw } from "./card-draw.js";
 import { createShopShowcase } from "./shop-showcase.js?v=2";
 import { createDuelBanners } from "./duel-banners.js";
 import { createFinalsBroadcast } from "./finals-broadcast.js";
+import { createFinalsLoadout } from "./finals-loadout.js";
+import { setTrainerPortrait } from "./finals-cosmetics.js";
 import { createLoadoutBench } from "./loadout-bench.js";
 import { createUnitInspector } from "./unit-inspector.js";
 import { createRivalRail } from "./rival-rail.js";
 import { createAceSpotlight } from "./ace-spotlight.js";
+import { createCommandMedallion } from "./command-medallion.js";
+import { createSpotlightVault } from "./spotlight-vault.js";
+import { createTeamLens, describeSynergyTiers } from "./team-lens.js?v=3";
+import { createArenaRoute } from "./arena-route.js";
+import { createPavilionStage } from "./pavilion-stage.js";
+import { createArenaCall } from "./arena-call.js";
+import { createArenaSkinPicker } from "./arena-skin-picker.js";
 const $ = (id) => document.getElementById(id);
+const arenaSkinPicker = createArenaSkinPicker($("arenaSkinPicker"), $("navArenaSkins"));
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
 const finalsBroadcast = createFinalsBroadcast($("over"));
+const finalsLoadout = createFinalsLoadout($("over").querySelector(".finals-loadout"), finalsBroadcast.updatePreview);
+let matchCosmetics = finalsLoadout.equipped;
 const COMBAT_LEAD_IN = .9;
 const qs = new URLSearchParams(location.search);
 let avatars = new Map(), lastViewed = null, lastAvatarSent = 0, walkKeys = { l: 0, r: 0, u: 0, d: 0, jump: false }, joy = { ix: 0, iz: 0 }, scouting = null, lastCombat = null;
@@ -38,16 +51,30 @@ function fit() {
   // responsive anchors: the stage is the real window divided by one uniform scale, so edge-anchored HUD stays on its edge at any aspect ratio
   stageScale = Math.min(innerWidth / 1280, innerHeight / 720);
   const st = $("stage"); st.style.width = innerWidth / stageScale + "px"; st.style.height = innerHeight / stageScale + "px"; st.style.transform = `scale(${stageScale})`;
-  scene && scene.resize();
+  if (scene) {
+    scene.resize();
+    // Keep standing controls above the reserve sprites as the arena reframes.
+    const benchTop = scene.cellScreen({ bench: 0 }, 2.6).y;
+    st.style.setProperty("--bench-clearance-top", `${Math.floor(benchTop / stageScale) - 8}px`);
+  }
   if (selUid !== null) renderInspector();
 }
 addEventListener("resize", fit);
-const show = (id) => {
+const show = (id, { preview = false } = {}) => {
+  $("over").toggleAttribute("data-preview", id === "over" && preview);
+  if (id !== "lobby") arenaCall.clear();
   if (id !== "over") finalsBroadcast.clear();
   if (id !== "match") {
     cardDraw.update(null);
+    spotlightVault.clear();
+    teamLens.clear();
+    arenaRoute.clear();
+    cardsOpen = false;
+    commandMedallion.clear();
     shopShowcase.clear();
     duelBanners.clear();
+    $("combatWait").textContent = "";
+    scene?.setWeatherFx(null);
     const tool = document.querySelector('[data-tool="equipment"]');
     tool.classList.remove("on");
     tool.setAttribute("aria-expanded", "false");
@@ -69,8 +96,11 @@ const show = (id) => {
     rivalRail.clear();
   }
   if (id === "menu") Audio2.music("title");
-  else setCommanderPicker(false);
-  if (id === "over") Audio2.music("victory_trainer");
+  else {
+    pavilionStage.close();
+    arenaSkinPicker.close();
+  }
+  if (id === "over" && !preview) Audio2.music("victory_trainer");
   for (const screen of document.querySelectorAll(".screen")) {
     if (screen.id !== "settingsPanel") screen.classList.toggle("hidden", screen.id !== id);
   }
@@ -87,6 +117,51 @@ const defOf = (id) => DATA.byId[id];
 const itemList = (keys = []) => keys.map((k) => ({ color: hexNum(RARITY_COLORS[DATA.itemBy[k]?.rarity] || "#ffffff") }));
 
 let lobby3d = null;
+function selectedCommander() {
+  const saved = localStorage.cmd || "Blue";
+  const roster = DATA?.rules.commanders;
+  return !roster || roster.some((trainer) => trainer.id === saved) ? saved : roster[0]?.id || "Blue";
+}
+async function showLobbyModel(id) {
+  try {
+    lobby3d ??= new Lobby3D($("heroCanvas"));
+    return await lobby3d.show(id.toLowerCase());
+  } catch (error) {
+    console.warn("Lobby trainer model", error);
+    return false;
+  }
+}
+const pavilionStage = createPavilionStage($("cmdPicker"), {
+  canvas: $("heroCanvas"),
+  art: artPath,
+  model: showLobbyModel,
+  selected: selectedCommander,
+  select(id) {
+    localStorage.cmd = id;
+    setCommanderVisual(id);
+  },
+  pokemonName: (id) => defOf(id)?.name || prettyName(id),
+  board: { cols: COLS, rows: ROWS },
+  cards: () => DATA.gogoCards ?? [],
+  rarityName: (id) => DATA.rules.gogoNames?.[id],
+  onOpenChange(open) {
+    $("navPrep").classList.toggle("on", !open);
+    $("navCollection").classList.toggle("on", open);
+    if (open) $("navPrep").removeAttribute("aria-current");
+    else $("navPrep").setAttribute("aria-current", "page");
+    for (const id of ["heroPlate", "navCollection"]) $(id).setAttribute("aria-expanded", String(open));
+  },
+});
+const arenaCall = createArenaCall($("lobby"), {
+  canvas: $("heroCanvas"),
+  art: artPath,
+  avatar: trainerAvatar,
+  model: showLobbyModel,
+  leave() {
+    leave();
+    $("online").focus();
+  },
+});
 // ---------------- data + menu ----------------
 async function loadData() {
   const base = apiBase().http;
@@ -94,52 +169,42 @@ async function loadData() {
   DATA.byId = Object.fromEntries([...DATA.roster, ...(DATA.enemies || [])].map((u) => [u.id, u]));
   DATA.itemBy = Object.fromEntries((DATA.items || []).map((i) => [i.key, i]));
   await loadArtManifest(base);
-  const box = $("commanders"); box.innerHTML = "";
-  for (const c of DATA.rules.commanders) {
-    const d = document.createElement("button"), selected = c.id === (localStorage.cmd || "Blue");
-    d.type = "button";
-    d.className = "cmd" + (selected ? " sel" : "");
-    d.setAttribute("aria-pressed", String(selected));
-    d.innerHTML = `<i class="cav" style="background-image:${trainerAvatar(c.id)}"></i><span class="cmd-copy"><b>${c.id}</b><span>${c.text}</span></span>`;
-    d.onclick = () => {
-      localStorage.cmd = c.id;
-      for (const option of box.children) {
-        option.classList.toggle("sel", option === d);
-        option.setAttribute("aria-pressed", String(option === d));
-      }
-      setCommanderVisual(c.id);
-      setCommanderPicker(false);
-    };
-    box.appendChild(d);
-  }
+  pavilionStage.setRoster(DATA.rules.commanders);
+  $("navCosmetics").disabled = !DATA.rules.commanders.length;
   initGallery({ DATA, show, defOf, emb, ric, portraitOf, roleName, prettyName, TIER_COLORS, TIER_NAME, RARITY_COLORS });
   if (!scene) {
     scene = await Scene3D.create($("view"), localStorage.quality || "High"); scene.setNumberContainer($("numbers")); document.body.classList.toggle("fixedcam", !!scene.useTerraceCamera); scene.onEvolve = (v) => { Audio2.sfx("egg_hatch", 0.9); setTimeout(() => { Audio2.jingle("evolved", 0.9); Audio2.cry(v.cryKey || v.id, 1); }, 1100); }; $("quality").value = scene.qname; fit();
     requestAnimationFrame(loop);
   }
-  setCommanderVisual(localStorage.cmd || "Blue");
+  setCommanderVisual(selectedCommander());
 }
 function setCommanderVisual(cid) {
-  const cm = (DATA.rules.commanders || []).find((c) => c.id === cid); if ($("cmdInfo") && cm) $("cmdInfo").textContent = cm.text; if ($("heroName")) $("heroName").textContent = cid; if ($("lmAvatar")) $("lmAvatar").style.backgroundImage = trainerAvatar(cid);
-  if (!lobby3d && $("heroCanvas")) { try { lobby3d = new Lobby3D($("heroCanvas")); } catch (e) { console.warn(e); } } lobby3d && lobby3d.show(cid.toLowerCase());
+  const cm = (DATA.rules.commanders || []).find((c) => c.id === cid); if ($("cmdInfo") && cm) $("cmdInfo").textContent = cm.text; if ($("heroName")) $("heroName").textContent = cid;
+  updateLobbyPortrait(cid);
+  if (!$("cmdPicker").open) showLobbyModel(cid);
   const id = cid.toLowerCase(), d = defOf(id) || { role: "Caster", faction: "JJK", name: cid };
   scene && scene.setCommander(id, d, fRGB(d.faction));
 }
+function updateLobbyPortrait(cid) {
+  const image = trainerAvatar(cid);
+  setTrainerPortrait($("lmAvatar"), image, image === "none" ? cid.slice(0, 2).toUpperCase() : "", finalsLoadout.equipped.frame);
+}
 $("name").value = localStorage.name || "Player";
 $("helpBtn").onclick = () => $("helpPanel").classList.toggle("hidden");
-function setCommanderPicker(open) {
-  $("cmdPicker").classList.toggle("hidden", !open);
-  $("navPrep").classList.toggle("on", !open);
-  $("navCollection").classList.toggle("on", open);
-  if (open) $("navPrep").removeAttribute("aria-current");
-  else $("navPrep").setAttribute("aria-current", "page");
-  for (const id of ["heroPlate", "navCollection"]) $(id).setAttribute("aria-expanded", String(open));
-}
-const togglePicker = () => setCommanderPicker($("cmdPicker").classList.contains("hidden"));
-$("navPrep").onclick = () => setCommanderPicker(false);
-$("heroPlate").onclick = togglePicker;
-$("navCollection").onclick = togglePicker;
-$("cmdPickerClose").onclick = () => setCommanderPicker(false);
+$("navPrep").onclick = pavilionStage.close;
+$("heroPlate").onclick = pavilionStage.open;
+$("navCollection").onclick = pavilionStage.open;
+$("navCosmetics").onclick = () => {
+  const commander = selectedCommander();
+  const rivals = DATA.rules.commanders.filter(({ id }) => id !== commander).slice(0, 7);
+  const standings = [
+    { seat: 0, placement: 1, name: $("name").value.trim() || "Player", commander, cosmetics: finalsLoadout.equipped },
+    ...rivals.map(({ id }, index) => ({ seat: index + 1, placement: index + 2, name: `Rival ${index + 1}`, commander: id })),
+  ];
+  finalsLoadout.reset();
+  show("over", { preview: true });
+  finalsBroadcast.show({ seat: 0, placement: 1, standings }, { preview: true });
+};
 $("navGallery").onclick = () => openGallery("hero"); $("sideGallery").onclick = () => openGallery("hero"); $("navEncy").onclick = () => openGallery("encyclopedia");
 $("modeBtn").onclick = () => $("modePanel").classList.toggle("hidden");
 for (const v of ["Beginner", "Intermediate", "Hard"]) { const b = document.createElement("button"); b.className = "lm-btn"; b.textContent = v; b.onclick = () => { $("difficulty").value = v; $("modeTxt").textContent = `Practice · ${v}`; $("modePanel").classList.add("hidden"); }; $("diffBtns").appendChild(b); }
@@ -147,25 +212,73 @@ $("lbBtn").onclick = () => { $("menuMsg").textContent = "Leaderboards need an on
 if (localStorage.server) $("server").value = localStorage.server;
 if (qs.get("server")) $("server").value = qs.get("server");
 
-function connect(mode) {
+let loadingArena = false;
+async function connect(mode) {
+  if (loadingArena || ws && ws.readyState < WebSocket.CLOSING) return;
+  if (!scene) { $("menuMsg").textContent = "Game is still loading."; return; }
+  const arena = arenaSkinPicker.equipped;
+  if (scene.arenaSkinId !== arena) {
+    loadingArena = true;
+    $("menuMsg").textContent = "Loading arena…";
+    try {
+      await scene.setArenaSkin(arena);
+      fit();
+    } finally { loadingArena = false; }
+  }
+  scene.setArenaPhase("Preparation");
   lastMode = mode;
   localStorage.name = $("name").value; localStorage.server = $("server").value;
   $("menuMsg").textContent = "Connecting…";
-  try { ws = new WebSocket(apiBase().ws); } catch (e) { $("menuMsg").textContent = "Bad server address."; return; }
-  ws.onopen = () => {
-    ws.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander: localStorage.cmd || "Blue", difficulty: $("difficulty").value }));
+  let socket;
+  try { socket = new WebSocket(apiBase().ws); } catch (e) { $("menuMsg").textContent = "Bad server address."; return; }
+  ws = socket;
+  socket.onopen = () => {
+    if (ws !== socket) return;
+    const commander = selectedCommander();
+    matchCosmetics = finalsLoadout.equipped;
+    socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, cosmetics: matchCosmetics, difficulty: $("difficulty").value }));
     $("menuMsg").textContent = "";
     show(mode === "solo" ? "match" : "lobby");
+    if (mode !== "solo") {
+      arenaCall.begin(commander);
+      $("queueLeave").focus();
+    }
   };
-  ws.onerror = () => { $("menuMsg").textContent = "Could not reach the server."; show("menu"); };
-  ws.onclose = () => { if (!$("over").classList.contains("hidden")) return; if ($("menu").classList.contains("hidden")) { $("menuMsg").textContent = "Disconnected from the server."; show("menu"); state = null; combat = null; } };
-  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+  socket.onerror = () => {
+    if (ws !== socket) return;
+    $("menuMsg").textContent = "Could not reach the server.";
+    show("menu");
+  };
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    ws = null;
+    if (!$("over").classList.contains("hidden")) return;
+    if ($("menu").classList.contains("hidden")) {
+      $("menuMsg").textContent = "Disconnected from the server.";
+      show("menu");
+      state = null;
+      combat = null;
+    }
+  };
+  socket.onmessage = (event) => {
+    if (ws === socket) onMessage(JSON.parse(event.data));
+  };
 }
 $("solo").onclick = () => connect("solo");
 $("online").onclick = () => connect("online");
-$("again").onclick = () => leave();
+function closeCosmetics() {
+  show("menu");
+  updateLobbyPortrait(selectedCommander());
+  $("navCosmetics").focus();
+}
+$("again").onclick = () => $("over").hasAttribute("data-preview") ? closeCosmetics() : leave();
+$("over").addEventListener("keydown", (event) => {
+  if (!event.defaultPrevented && event.key === "Escape" && $("over").hasAttribute("data-preview")) closeCosmetics();
+});
 function leave() {
-  try { ws && ws.close(); } catch {}
+  const socket = ws;
+  ws = null;
+  try { socket?.close(); } catch {}
   state = null;
   combat = null;
   timerBase = null;
@@ -190,8 +303,8 @@ async function showRank() {
 }
 $("name").addEventListener("change", showRank); setTimeout(showRank, 300);
 // settings
-const openSettings = () => { $("settingsPanel").classList.remove("hidden"); $("leave").style.display = state ? "" : "none"; };
-$("settings").onclick = openSettings; $("menuSettings").onclick = openSettings; $("settingsClose").onclick = () => $("settingsPanel").classList.add("hidden");
+const openSettings = () => { $("settingsPanel").classList.remove("hidden"); $("leave").style.display = state ? "" : "none"; syncCommandMedallion(); };
+$("settings").onclick = openSettings; $("menuSettings").onclick = openSettings; $("settingsClose").onclick = () => { $("settingsPanel").classList.add("hidden"); syncCommandMedallion(); };
 const shopMotion = $("shopMotion");
 shopMotion.value = ["on", "off"].includes(localStorage.shopMotion) ? localStorage.shopMotion : "system";
 shopMotion.onchange = () => { localStorage.shopMotion = shopMotion.value; };
@@ -200,20 +313,18 @@ for (const [id, k] of [["volMaster", "master"], ["volMusic", "music"], ["volSfx"
 $("fullscreen").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 $("leave").onclick = leave;
 
+function useLocalCosmetics(players, seat) {
+  // Older servers do not echo the loadout on the local player's entry.
+  const own = players.find((player) => player.seat === seat);
+  if (own && !own.cosmetics) own.cosmetics = matchCosmetics;
+}
+
 function onMessage(m) {
   if (m.t === "lobby") {
-    show("lobby");
-    const entries = m.players.map((player) => {
-      const row = document.createElement("div");
-      const name = document.createElement("b"), commander = document.createElement("span");
-      name.textContent = player.name;
-      commander.textContent = player.commander;
-      row.append(name, commander);
-      return row;
-    });
-    const count = document.createElement("small");
-    count.textContent = `${m.players.length} / 8 players`;
-    $("lobbyList").replaceChildren(...entries, count);
+    if (lastMode !== "online") return;
+    if ($("lobby").classList.contains("hidden")) show("lobby");
+    useLocalCosmetics(m.players, m.you);
+    arenaCall.update(m);
   } else if (m.t === "state") {
     if (!$("over").classList.contains("hidden")) return; // the game-over screen stays up; late snapshots must not bring the board back
     if ($("match").classList.contains("hidden")) { show("match"); }
@@ -225,11 +336,15 @@ function onMessage(m) {
       if (m.phase === "Combat") $("banner").className = "";
     }
     syncPhaseClock(m, now, phaseChanged);
+    useLocalCosmetics(m.players, m.seat);
     state = m;
+    scene.setArenaPhase(m.phase);
     if (m.phase === "Preparation") { combat = null; Audio2.music("route101"); } else if (m.phase === "Supply") combat = null;
     setCommanderVisual(m.you.commander);
     refreshHud();
     cardDraw.update(m);
+    spotlightVault.update(m);
+    teamLens.update(m, cardDraw.active);
     loadoutBench.update(m);
     if (m.phase === "Combat" && combat?.done && scouting === null && !duelCue.hidden) duelBanners.update(duelMatchup(combat.m));
     if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase"); }
@@ -238,7 +353,9 @@ function onMessage(m) {
   } else if (m.t === "combat") {
     if (m.spectate === undefined) startCombat(m);
     else if (m.spectate === scouting && m.round === state?.round && state.phase === "Combat") spec = makeCombat(m, m.spectate);
+    if (state?.phase === "Combat" && m.round === state.round) syncArenaRoute();
   } else if (m.t === "over") {
+    useLocalCosmetics(m.standings, m.seat);
     show("over");
     finalsBroadcast.show(m);
     lastRound = -1;
@@ -267,6 +384,63 @@ const sendIfConnected = (action) => {
   return true;
 };
 const cardDraw = createCardDraw($("cardPanel"), sendIfConnected);
+const arenaRoute = createArenaRoute($("roundStrip"), {
+  pokemon: (id) => artPath("portraits", id) || artPath("sprites", id) || portraitOf(id),
+  name: (id) => defOf(id)?.name || prettyName(id),
+});
+const spotlightVault = createSpotlightVault($("supplyPanel"), {
+  art: artPath,
+  unit: defOf,
+  avatar: trainerAvatar,
+  send: sendIfConnected,
+  canFocus: () => $("settingsPanel").classList.contains("hidden"),
+});
+const teamLens = createTeamLens($("teamLens"), $("teamLensPending"), {
+  item: (key) => DATA?.itemBy[key],
+  art: artPath,
+  pretty: prettyName,
+  name: nameOf,
+  portrait: (unit) => artPath("portraits", formId(unit)) || artPath("sprites", formId(unit)) || portraitOf(unit.id, unit),
+  crest: (type) => typeArt(type),
+  synergy: (type) => DATA.synergies?.[type] ?? { thresholds: thOf(type), team: false },
+  description: (type) => DATA.rules.traitDescriptions[type],
+  send: sendIfConnected,
+  canFocus: () => $("settingsPanel").classList.contains("hidden") && !cardDraw.active,
+  fallbackFocus: () => $("ready").disabled ? $("settings") : $("ready"),
+  notify(text) { $("msg").textContent = text; },
+  onVisibility(open) {
+    if (open) {
+      drag = hoverTip = null;
+      unitInspector.hideTip();
+    }
+    syncCommandMedallion();
+  },
+});
+let cardsOpen = false;
+const commandMedallion = createCommandMedallion($("commandMedallion"), $("commandTarget"), {
+  definition: (id) => DATA.rules.commanders.find((trainer) => trainer.id === id),
+  board: { cols: COLS, rows: ROWS },
+  avatar: trainerAvatar,
+  unitName: nameOf,
+  send: sendIfConnected,
+  mark: (marks) => scene?.setMarks(marks),
+  inspect() {
+    cardsOpen = false;
+    renderCardStack();
+  },
+  startTargeting() {
+    drag = null;
+    closeInspector();
+  },
+});
+
+function syncCommandMedallion() {
+  const snapshot = $("match").classList.contains("hidden") ? null : state;
+  const picking = snapshot?.phase === "Preparation" && (snapshot.you.card || teamLens.active);
+  commandMedallion.update(snapshot, scouting !== null || snapshot?.phase === "Supply" || Boolean(picking) ||
+    !$("settingsPanel").classList.contains("hidden"));
+}
+
 const loadoutBench = createLoadoutBench($("bagPanel"), {
   item: (key) => DATA?.itemBy[key],
   def: defOf,
@@ -283,18 +457,40 @@ const loadoutBench = createLoadoutBench($("bagPanel"), {
 $("reroll").onclick = () => { const r = $("reroll"); r.classList.remove("spin"); void r.offsetWidth; r.classList.add("spin"); send({ a: "reroll" }); };
 $("xp").onclick = () => send({ a: "xp" });
 $("lock").onclick = () => send({ a: "lock" });
-$("ready").onclick = () => send({ a: "ready" });
+function readyReward(you) {
+  if (you.picks?.length) return "equipment";
+  if (you.bless && you.units.some((unit) => !unit.blessing)) return "blessing";
+  return null;
+}
+function requestReady() {
+  if (state?.phase !== "Preparation" || state.you.eliminated || state.you.ready || cardDraw.active || teamLens.active) return;
+  const reward = readyReward(state.you);
+  if (reward) {
+    teamLens.open(reward);
+    return;
+  }
+  send({ a: "ready" });
+}
+$("ready").onclick = requestReady;
+$("ready").addEventListener("keydown", (e) => {
+  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+});
 addEventListener("keydown", (e) => {
-  if ($("match").classList.contains("hidden") || cardDraw.active || e.target.tagName === "INPUT") return;
+  if (e.defaultPrevented || $("match").classList.contains("hidden") || cardDraw.active || teamLens.active || state?.phase === "Supply" ||
+      e.target.closest?.("#teamLens, #teamLensPending") || e.target.tagName === "INPUT" ||
+      !$("settingsPanel").classList.contains("hidden")) return;
+  if (e.key === "Escape" && arenaRoute.dismiss(true)) { e.preventDefault(); return; }
+  if (e.target.closest?.("#roundStrip")) return;
   if (scouting !== null) {
     if (e.key === "Escape") setScouting(null, true);
     return;
   }
+  if (e.key === "Escape" && commandMedallion.escape()) { e.preventDefault(); return; }
+  if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   if (e.key === "r" || e.key === "R") send({ a: "reroll" }); // D is for walking (WASD)
   if (e.key === "f" || e.key === "F") send({ a: "xp" });
   if (e.key === "l" || e.key === "L") send({ a: "lock" });
-  if (e.key === "Enter" && !e.target.closest?.("button, select, #inspector, #dmgPanel")) send({ a: "ready" });
-  if (e.key === "Escape" && cmdTarget) { cmdTarget = null; refreshCmd(); return; }
+  if (e.key === "Enter" && !e.repeat && !e.target.closest?.("button, select, #inspector, #dmgPanel")) requestReady();
   if (e.key === "Escape" && e.target.closest?.("#inspector")) { closeInspector(); return; }
   if (e.key === "Escape" && synOpen) {
     const detail = $("synDetail");
@@ -390,9 +586,28 @@ function traitInfo(counts) {
   }
   return rows.sort((a, b) => b.tier - a.tier || b.n - a.n);
 }
+function renderMatchProgress() {
+  const { phase, round, you } = state;
+  const waiting = phase === "Combat" && !you.eliminated && scouting === null &&
+    combat?.done && combat.m.round === round;
+  const status = $("combatWait");
+  const message = waiting ? "Waiting for other battles" : "";
+  if (status.textContent !== message) status.textContent = message;
+
+  const ready = $("ready");
+  const reward = phase === "Preparation" ? readyReward(you) : null;
+  ready.disabled = phase !== "Preparation" || you.eliminated || you.ready;
+  ready.firstElementChild.textContent = you.eliminated ? "Eliminated"
+    : phase === "Combat" ? (waiting ? "Battle ended" : "In battle")
+    : phase === "Supply" ? "Drafting"
+    : you.ready ? "Waiting…"
+    : reward === "equipment" ? "Choose reward"
+    : reward === "blessing" ? "Choose blessing" : "Ready";
+  ready.classList.toggle("sel", !!you.ready);
+}
 function refreshHud() {
   if (!state) return;
-  const y = state.you, prep = state.phase === "Preparation" && !y.eliminated, live = state.phase !== "Finished" && !y.eliminated;
+  const y = state.you, live = state.phase !== "Finished" && !y.eliminated;
   $("match").dataset.phase = state.phase.toLowerCase();
   $("round").textContent = `Round ${state.round}` + (state.npc ? (state.npc.boss ? " · Boss" : " · Wild") : "");
   $("phase").textContent = state.phase;
@@ -405,16 +620,24 @@ function refreshHud() {
   $("lock").querySelector("span").innerHTML = y.shopLocked ? "&#128274;" : "&#128275;"; $("lock").classList.toggle("sel", y.shopLocked);
   $("lock").setAttribute("aria-pressed", String(y.shopLocked));
   $("lock").classList.toggle("goldr", y.shopLocked); $("lock").classList.toggle("dark", !y.shopLocked);
-  $("ready").disabled = !prep || y.ready;
-  $("ready").firstElementChild.textContent = y.eliminated ? "Eliminated" : state.phase === "Combat" ? "In battle" : state.phase === "Supply" ? "Drafting" : y.ready ? "Waiting…" : "Ready";
-  $("ready").classList.toggle("sel", !!y.ready);
   shopShowcase.update(state);
   renderSynergyGrid(y.traits || {});
   syncScoutView();
+  renderMatchProgress();
+  syncArenaRoute();
+  syncCommandMedallion();
   { const c = $("xpCost"); if (c) { c.textContent = DATA.rules.xpBuyGold ?? 1; $("xp").title = `Buy ${DATA.rules.xpBuyAmount ?? 1} XP (F)`; } }
   renderInspector();
   if (synOpen) renderSynDetail();
-  $("msg").textContent = state.message || (state.phase === "Preparation" && y.reward ? y.reward : "") || (y.eliminated ? "You were eliminated — waiting for the match to end." : "");
+  $("msg").textContent = state.message || (y.eliminated ? "You were eliminated — waiting for the match to end." : "");
+}
+function syncArenaRoute() {
+  const opponent = scouting === null && state.players.find((player) => player.seat === state.opponent)?.name;
+  const replay = viewCombat()?.m;
+  arenaRoute.update(state, DATA.rules, {
+    preparationOpponent: opponent,
+    combatOpponent: (replay?.round === state.round && replay.vs) || opponent,
+  });
 }
 function closeInspector() {
   selUid = null;
@@ -456,7 +679,7 @@ function renderInspector() {
 function makeCombat(m, spectate) {
   const units = {};
   for (const u of m.start) units[u.uid] = { ...u, formArt: null, maxHp: u.hp, alive: true, tc: u.col, tr: u.row, mana: u.mana ?? 0, maxMana: u.maxMana ?? 0, statuses: new Map() };
-  const c = { m, units, idx: 0, t0: performance.now() - (m.elapsed || 0) * 1000, done: false, openerShown: false, stats: {}, spectate };
+  const c = { m, units, idx: 0, t0: performance.now() - (m.elapsed || 0) * 1000, done: false, openerShown: false, stats: {}, spectate, weather: null };
   if (spectate !== undefined && m.elapsed > 1) stepCombat(performance.now(), c, true); // late joiner: catch up silently
   return c;
 }
@@ -522,14 +745,19 @@ function stepCombat2(now, c, silent) {
         if (!previous || stacks !== previous.stacks || e.t - previous.time >= .6) scene.fxEvent("status", K(e.u), undefined, { name: e.name });
       } else u.statuses.delete(e.name);
     }
-    else if (e.k === "weather") scene.fxEvent("weather", undefined, undefined, { name: e.name });
+    else if (e.k === "weather") {
+      c.weather = e.name;
+      if (!silent) scene.setWeatherFx(c.weather);
+    }
     else if (e.k === "buff") scene.fxEvent("buff", K(e.u), undefined, { name: e.name });
   }
   if (!c.done && t > c.m.duration + 0.5) {
     c.done = true;
+    c.weather = null;
     if (silent) return;
-    scene.setWeatherFx("none");
+    scene.setWeatherFx(c.weather);
     if (c.spectate !== undefined) return;
+    renderMatchProgress();
     const won = c.m.winner === c.m.you, drew = c.m.winner === -1;
     Audio2.music(won ? "victory_trainer" : "too_bad");
     duelBanners.show(drew ? "draw" : won ? "win" : "loss", c.m.round, duelMatchup(c.m), 2300);
@@ -594,7 +822,9 @@ function buildList(now, cv) {
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
 const KEYMAP = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowUp: "u", w: "u", W: "u", ArrowDown: "d", s: "d", S: "d" };
 addEventListener("keydown", (e) => {
-  if (typing(e) || !state || cardDraw.active || $("match").classList.contains("hidden")) return;
+  if (typing(e) || !state || state.phase === "Supply" || cardDraw.active || teamLens.active ||
+      e.target.closest?.("#teamLens, #teamLensPending, #roundStrip") || $("match").classList.contains("hidden")) return;
+  if (commandMedallion.aiming || e.target.closest?.("#commandMedallion, #commandTarget")) return;
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
   if (e.key === " " || e.code === "Space") {
@@ -651,9 +881,12 @@ function syncPhaseClock(message, now, phaseChanged) {
 
 function renderPhaseClock(now) {
   const replay = state.phase === "Combat" ? viewCombat() : null;
-  const source = timerBase || replay;
+  const supplyDone = state.phase === "Supply" && state.supply?.turn === null;
+  const source = supplyDone ? null : timerBase || replay;
   let left = 0, duration = 1, display = "…";
-  if (timerBase) {
+  if (supplyDone) {
+    display = "✓";
+  } else if (timerBase) {
     duration = timerBase.duration;
     left = Math.max(0, timerBase.remaining - (now - timerBase.at) * timerBase.rate / 1000);
     display = String(Math.ceil(left));
@@ -691,6 +924,7 @@ function loop(now) {
   const cv = inMatch ? viewCombat() : null;
   if (scene.setCombatView(cv)) {
     duelBanners.clear();
+    scene.setWeatherFx(cv?.weather);
     if (cv) scene.sync(buildList(now, cv));
     if (cv && cv === combat && !cv.openerShown) {
       cv.openerShown = true;
@@ -706,10 +940,11 @@ function loop(now) {
   scene.setGrid({
     mode: cv ? "combat" : dragging || placing ? "drag" : inMatch ? "prep" : "combat",
     hoverCell: hc, hoverBench: hb,
-    shop: inMatch && scouting === null && !cardDraw.active ? shopShowcase.marks : null
+    shop: inMatch && scouting === null && !cardDraw.active ? shopShowcase.marks : null,
+    commander: commandMedallion.grid,
   });
-  scene.frame();
-  if (inMatch) { renderDmg(); renderRoundStrip(); renderPick(); renderBless(); renderSupply(); renderCardStack(); renderCmdSkill(); }
+  scene.frame(Boolean(inMatch));
+  if (inMatch) { renderDmg(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
     $("sellZone").classList.toggle("hidden", !dragging);
@@ -724,16 +959,16 @@ view.addEventListener("pointerdown", (e) => {
   ptr = { x: e.clientX, y: e.clientY };
   if (e.button !== 0 || !state || state.you.eliminated || scouting !== null) return;
   hoverTip = null;
+  if (commandMedallion.aiming) {
+    const tile = commandMedallion.mode === "tile";
+    commandMedallion.pick(tile ? scene.pickCell(e.clientX, e.clientY, false) : null,
+      tile ? null : uidOfVisual(scene.pickUnit(e.clientX, e.clientY)));
+    return;
+  }
   const uid = uidOfVisual(scene.pickUnit(e.clientX, e.clientY));
   if (state.phase !== "Preparation") { // mid-battle: only bench Pokémon can be picked up (to sell them)
     const bu = uid != null && state.you.units.find((x) => x.uid === uid && x.col === null);
     if (bu) drag = { uid, sx: e.clientX, sy: e.clientY, moved: false };
-    return;
-  }
-  if (cmdTarget) { // commander skill targeting
-    if (cmdTarget === "unit" && uid != null) { send({ a: "cmd", uid }); cmdTarget = null; refreshCmd(); return; }
-    if (cmdTarget === "cell") { const cell = scene.pickCell(e.clientX, e.clientY, false); if (cell && cell.row < 4) { send({ a: "cmd", col: cell.col, row: cell.row }); cmdTarget = null; refreshCmd(); return; } }
-    if (uid == null) { cmdTarget = null; refreshCmd(); }
     return;
   }
   if (uid != null && loadoutBench.equipFromBoard(uid)) return;
@@ -779,7 +1014,7 @@ addEventListener("pointerup", (e) => {
 });
 view.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  if (!state || state.phase !== "Preparation" || scouting !== null) return;
+  if (!state || state.phase !== "Preparation" || scouting !== null || commandMedallion.aiming) return;
   const uid = uidOfVisual(scene.pickUnit(e.clientX, e.clientY)); const u = uid != null && state.you.units.find((x) => x.uid === uid);
   if (u && u.items.length) send({ a: "unequip", uid, index: u.items.length - 1 });
 });
@@ -796,7 +1031,7 @@ function hoverUnit(key) {
 }
 
 function updateTip(now) {
-  if (!hoverTip || !state || drag || $("match").classList.contains("hidden") || !$("settingsPanel").classList.contains("hidden") ||
+  if (!hoverTip || !state || drag || commandMedallion.aiming || $("match").classList.contains("hidden") || !$("settingsPanel").classList.contains("hidden") ||
       cardDraw.active || state.phase === "Supply" || document.body.classList.contains("modalpick")) {
     unitInspector.hideTip();
     return;
@@ -827,14 +1062,6 @@ fit();
 
 // ---------------- left panels: damage meter and bag (heroes + their items) ----------------
 const portraitOf = (id, u) => { const d = defOf(id) || {}; return artPath("portraits", u ? formId(u) : id) || artPath("portraits", id) || portrait(id, d, fRGB(d.faction)); };
-function renderRoundStrip() {
-  if (!state || !DATA) return; const iv = DATA.rules.npcInterval || 3, r = state.round;
-  const sig = r + "|" + iv; const el = $("rIcons"); if (el._sig === sig) return; el._sig = sig;
-  { const L = DATA.rules.stageLen || 6, T = DATA.rules.dmgTable || {}, R = ["I", "II", "III", "IV", "V"], row = T[R[Math.min(4, Math.floor((Math.max(1, r) - 1) / L))]] || [3], base = row[Math.min(5, (Math.max(1, r) - 1) % L)] ?? row[row.length - 1], st = R[Math.min(4, Math.floor((Math.max(1, r) - 1) / L))] + "-" + (((Math.max(1, r) - 1) % L) + 1);
-    $("rDmg").innerHTML = `<b>Stage ${st}</b><span>Loss <i>${base}</i> + enemy ★</span>`; $("rDmg").title = `If you lose this round your commander takes ${base} base damage plus the star levels of every enemy unit still standing (a 2★ counts 2). A draw damages both players.`; }
-  el.innerHTML = [0, 1, 2, 3, 4].map((k) => { const n = r + k, npc = n > 0 && n % iv === 0, boss = npc && Math.floor(n / iv) % 2 === 0;
-    return `<div class="ri ${k === 0 ? "cur " : ""}${boss ? "boss" : npc ? "creep" : ""}" title="${boss ? "Boss" : npc ? "Creep encounter" : "Player battle"} · round ${n}">${boss ? `<img src="art/ui/toolbar/equipment.png" alt="">` : npc ? "<span>🐾</span>" : `<img src="art/ui/toolbar/combat.png" alt="">`}<small>${n}</small></div>`; }).join("");
-}
 let synOpen = null, synGridSignature = "";
 const synergyTile = (k) => $("synergies").querySelector(`button[data-trait="${CSS.escape(k)}"]`);
 function renderSynergyGrid(counts) {
@@ -908,11 +1135,7 @@ function renderSynDetail() {
   const wasFocused = el.contains(document.activeElement);
   const members = DATA.roster.filter((d) => isRole ? d.role === k : (d.types || [d.faction]).includes(k)).sort((a, b) => a.tier - b.tier);
   const description = DATA.rules.traitDescriptions[k] || "";
-  const [scope, tierRules = ""] = description.split(/:\s*(?=\d+:)/, 2);
-  const bonuses = new Map(tierRules.split("|").flatMap((part) => {
-    const row = part.trim().match(/^(\d+):\s*(.+)$/);
-    return row ? [[Number(row[1]), row[2]]] : [];
-  }));
+  const { scope, bonuses } = describeSynergyTiers(description);
   const hasTierDescriptions = !isRole && th.every((t) => bonuses.has(t));
   el.innerHTML = `<header class="hd">${isRole ? ric(k) : emb(k)}<div><h3 id="synDetailTitle">${roleName(k)}</h3>
     <p>${tier ? `Tier ${tier} active` : "Inactive"} · ${n} deployed</p></div><button type="button" aria-label="Close synergy details">×</button></header>
@@ -931,71 +1154,6 @@ function renderSynDetail() {
   close.onclick = () => closeSynDetail(true);
   if (wasFocused) close.focus({ preventScroll: true });
 }
-function renderPick() {
-  const el = $("pickPanel"), o = state && state.phase === "Preparation" ? state.you.picks : null;
-  if (!o) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
-  const sig = o.join(",") + state.you.picksLeft; if (el._sig === sig) return; el._sig = sig; el.classList.remove("hidden");
-  el.innerHTML = `<div class="cap">Please select</div>${state.you.picksLeft > 1 ? `<span class="more">${state.you.picksLeft - 1} more to choose after this</span>` : ""}` + o.map((k) => { const it = DATA.itemBy[k]; if (!it) return ""; const c = RARITY_COLORS[it.rarity] || "#e9c46a"; return `<div class="opt" data-k="${k}"><div class="ic" style="--rc:${c}">${it.icon ? `<img src="${it.icon}" alt="">` : ""}</div><div><b>${it.id}</b><span>${it.text}</span></div></div>`; }).join("");
-  for (const b of el.querySelectorAll(".opt")) b.onclick = () => { send({ a: "pick", item: b.dataset.k }); };
-}
-function renderBless() {
-  const el = $("blessPanel"), q = state && state.phase === "Preparation" ? state.you.bless : null;
-  document.body.classList.toggle("modalpick", !!q || !!(state && state.phase === "Preparation" && state.you.picks));
-  if (!q) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
-  const sig = JSON.stringify([q, state.you.units.map((u) => [u.uid, u.blessing])]); if (el._sig === sig) return; el._sig = sig; el.classList.remove("hidden");
-  if (q.uid === null) {
-    const cand = state.you.units.filter((u) => !u.blessing).sort((a, b) => b.stars - a.stars);
-    el.innerHTML = `<div class="cap">Blessing Crystal</div><div class="sub">Choose a Pokémon to bless (+1 synergy count)</div>` + cand.map((u) => { const d = defOf(u.id); return `<div class="opt" data-u="${u.uid}"><div class="ic" style="background-image:url(${portraitOf(u.id, u)});background-size:cover;background-position:center top"></div><div><b>${nameOf(u)} ${"★".repeat(u.stars)}</b><span>${(d.types || [d.faction]).join(" / ")} · ${u.col === null ? "bench" : "deployed"}</span></div></div>`; }).join("");
-    for (const b of el.querySelectorAll(".opt")) b.onclick = () => send({ a: "bless", uid: Number(b.dataset.u) });
-  } else {
-    const u = state.you.units.find((x) => x.uid === q.uid), d = u && defOf(u.id), own = d ? d.types || [d.faction] : [];
-    el.innerHTML = `<div class="cap">${d ? nameOf(u) : "Pokémon"}'s Blessing</div><div class="sub">Choose a synergy to gain +1 count${q.left > 1 ? ` · ${q.left - 1} more blessing(s) waiting` : ""}</div>` + (q.options || []).map((t, i) => `<div class="opt" data-t="${t}"><div class="ic">${emb(t)}</div><div><b>${t}${own.includes(t) ? " (original type)" : ""}</b><span>${i < own.length ? "One of its own types counts one extra time." : "Random extra synergy."} ${DATA.rules.traitDescriptions[t] || ""}</span></div></div>`).join("");
-    for (const b of el.querySelectorAll(".opt")) b.onclick = () => send({ a: "blesspick", type: b.dataset.t });
-  }
-}
-function renderSupply() {
-  const el = $("supplyPanel"), S = state && state.phase === "Supply" ? state.supply : null;
-  document.body.classList.toggle("supplying", !!S);
-  if (!S) { if (!el.classList.contains("hidden")) { el.classList.add("hidden"); el._sig = ""; } return; }
-  const mine = S.turn === state.seat, who = (seat) => state.players.find((p) => p.seat === seat);
-  const sig = JSON.stringify([S.entries.map((e) => e.by), S.turn, state.seat]); if (el._sig === sig) { return; } el._sig = sig; el.classList.remove("hidden");
-  const stageName = ["", "I", "II", "III", "IV"][Math.min(S.stage, 4)] || S.stage;
-  const card = (e) => { const taker = e.by !== null ? who(e.by) : null, c = RARITY_COLORS[e.rarity] || (e.kind === "bless" ? "#ff9de2" : e.kind === "unit" ? "#7be0a0" : "#e9c46a");
-    const pic = e.kind === "unit" ? `<div class="ic big" style="background-image:url(${portraitOf(e.unitId)})"></div>` : e.icon ? `<div class="ic"><img src="${e.icon}" alt=""></div>` : `<div class="ic"></div>`;
-    return `<div class="sc2${taker ? " taken" : mine ? " can" : ""}" data-id="${e.id}" style="--rc:${c}">${pic}<b>${e.label}</b><span>${e.text}</span>${taker ? `<div class="by"><i style="background-image:${trainerAvatar(taker.commander)}"></i>${taker.name}</div>` : ""}</div>`; };
-  el.innerHTML = `<div class="hd"><b>Stage ${stageName} Supply</b><span>${mine ? "Your turn — choose one reward!" : `Waiting for ${who(S.turn)?.name || "…"}`}</span></div>`
-    + `<div class="order">${S.order.map((seat) => { const p = who(seat), done = S.entries.some((e) => e.by === seat); return `<i class="${seat === S.turn ? "cur" : ""}${done ? " done" : ""}${seat === state.seat ? " me" : ""}" title="${p?.name} · ${p?.hp} HP" style="background-image:${trainerAvatar(p?.commander)}"></i>`; }).join("")}</div>`
-    + `<div class="cards">${S.entries.map(card).join("")}</div><div class="foot">Lowest HP chooses first · one reward each</div>`;
-  if (mine) for (const c of el.querySelectorAll(".sc2.can")) c.onclick = () => send({ a: "supplypick", id: Number(c.dataset.id) });
-}
-let cardsOpen = false, cmdOpen = false, cmdTarget = null;
-const CMD_ACT = { Sabrina: ["Use Power of Chaos", "unit"], Misty: ["Select Hero", "unit"], Joy: ["Select ally", "unit"], Blue: ["Move trap", "cell"] };
-function refreshCmd() { $("cmdSkill")._sig = null; renderCmdSkill(); }
-function renderCmdSkill() {
-  const b = $("cmdSkill"), d = $("cmdDetails"), id = state && state.you.commander; if (!id) return;
-  const c = state.you.cmd || { used: 0 }, prep = state.phase === "Preparation";
-  const unit = (uid) => state.you.units.find((x) => x.uid === uid), nm = (u) => { const r = u && DATA.roster.find((q) => q.id === u.id); return r ? r.name : ""; };
-  const sig = JSON.stringify([id, cmdOpen, cmdTarget, c, prep, state.round, state.you.units.map((u) => [u.uid, u.col, u.row]), scouting]); if (b._sig === sig) return; b._sig = sig;
-  const cm = (DATA.rules.commanders || []).find((x) => x.id === id), act = CMD_ACT[id];
-  b.style.backgroundImage = trainerAvatar(id); b.classList.toggle("ready", id === "Sabrina" && prep && state.round >= 2 && !c.used); d.classList.toggle("hidden", !cmdOpen);
-  let status = "", dis = !prep;
-  if (id === "Sabrina") { status = state.round < 2 ? "Unlocks after Stage I-2" : c.used ? "Used (0/1)" : "1 use left"; dis = dis || state.round < 2 || !!c.used; }
-  else if (id === "Misty") status = c.water !== undefined && unit(c.water) ? "Shielded: " + nm(unit(c.water)) : "No Hero selected";
-  else if (id === "Joy") status = c.love !== undefined && unit(c.love) ? "Protecting: " + nm(unit(c.love)) : "No ally selected";
-  else if (id === "Blue") status = c.trap ? `Trap at column ${c.trap.col + 1}, row ${c.trap.row + 1}` : "Trap not placed yet";
-  else if (id === "Brock") status = state.round === 9 ? "Pick two Go Go Cards now" : "Active in Round II-3";
-  if (cmdOpen) { d.innerHTML = `<div class="ttl">Details</div><div class="it"><div class="gi" style="background-image:${trainerAvatar(id)};background-size:cover;border-radius:50%;width:52px;height:52px"></div><div><b>${id} · Commander skill</b><span>${cm ? cm.text : ""}</span><span class="cstat">${status}</span>${act ? `<button class="cact${cmdTarget ? " on" : ""}"${dis ? " disabled" : ""}>${cmdTarget ? "Click a " + (cmdTarget === "cell" ? "tile" : "Hero") + "… (Esc)" : act[0]}</button>` : ""}</div></div>`;
-    const bt = d.querySelector(".cact"); if (bt) bt.onclick = () => { cmdTarget = cmdTarget ? null : act[1]; refreshCmd(); }; }
-  // markers on the board
-  const marks = []; if (prep && scouting === null) {
-    if (c.water !== undefined && unit(c.water) && id === "Misty") { const u = unit(c.water); marks.push({ key: "water", cell: u.col === null ? { bench: benchIndex(u) } : { col: u.col, row: u.row }, color: 0x5ab4ff }); }
-    if (c.love !== undefined && unit(c.love) && id === "Joy") { const u = unit(c.love); marks.push({ key: "love", cell: u.col === null ? { bench: benchIndex(u) } : { col: u.col, row: u.row }, color: 0xff7ab8 }); }
-    if (id === "Blue" && c.trap) marks.push({ key: "trap", cell: { col: c.trap.col, row: c.trap.row }, color: 0xffa23a });
-  }
-  scene && scene.setMarks(marks);
-}
-function benchIndex(u) { const bn = state.you.units.filter((x) => x.col === null); return Math.max(0, bn.indexOf(u)); }
-
 function renderCardStack() {
   const st = $("cardStack"), det = $("cardDetails"), taken = state ? state.you.cardsTaken || [] : [];
   const sig = JSON.stringify([taken.map((c) => c.id), cardsOpen, state && state.phase]); if (st._sig === sig) return; st._sig = sig;
@@ -1096,8 +1254,7 @@ function renderDmg() {
       else renderInspector();
     }
   };
-  $("cardStack").onclick = () => { cardsOpen = !cardsOpen; cmdOpen = false; $("cardStack")._sig = null; $("cmdSkill")._sig = null; renderCardStack(); renderCmdSkill(); };
-  $("cmdSkill").onclick = () => { cmdOpen = !cmdOpen; cardsOpen = false; $("cmdSkill")._sig = null; $("cardStack")._sig = null; renderCmdSkill(); renderCardStack(); };
+  $("cardStack").onclick = () => { cardsOpen = !cardsOpen; commandMedallion.close(); renderCardStack(); };
   tool("synergies").onclick = () => openTab("synergies"); tool("damage").onclick = () => openTab("damage"); tool("equipment").onclick = () => openTab("equipment");
   tool("statistics").onclick = () => {
     toggle("statistics", $("standings2"), "hidden");

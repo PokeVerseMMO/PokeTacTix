@@ -16,6 +16,37 @@ const HITS = {
 const TAU = Math.PI * 2;
 const clamp = (n, min, max) => Math.min(Math.max(n, min), Math.max(min, max));
 const ease = (p) => 1 - (1 - p) ** 3;
+const HUD_PANELS = "#topBar, #timerWrap, #roundStrip, #toolbar, #standings2, #synergies, #synDetail, #dmgPanel, #bagPanel, #scoutBar, #scoutPanel, #inspector, #commandMedallion, #trayLeft, #shopWrap, #trayRight";
+const NUMBER_STEPS = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
+const NUMBER_OFFSETS = NUMBER_STEPS.flatMap((x) => NUMBER_STEPS.map((y) => [x, y]))
+  .sort(([ax, ay], [bx, by]) => ax ** 2 + ay ** 2 - bx ** 2 - by ** 2);
+
+function hudRects() {
+  return [...document.querySelectorAll(HUD_PANELS)]
+    .filter((panel) => panel.getClientRects().length && getComputedStyle(panel).visibility === "visible")
+    .map((panel) => panel.getBoundingClientRect());
+}
+
+function numberPosition(n, x, y, scale, bounds, occupied) {
+  const halfWidth = n.halfWidth * scale + 4, halfHeight = n.halfHeight * scale + 4;
+  const stepX = Math.max(32, halfWidth + 12), stepY = Math.max(24, halfHeight + 9);
+  function place(offset) {
+    const cx = clamp(x + offset[0] * stepX, bounds.left + halfWidth, bounds.right - halfWidth);
+    const cy = clamp(y + offset[1] * stepY, bounds.top + halfHeight, bounds.bottom - halfHeight);
+    const box = { left: cx - halfWidth, right: cx + halfWidth, top: cy - halfHeight, bottom: cy + halfHeight };
+    if (box.right > bounds.right || box.bottom > bounds.bottom || occupied.some((r) =>
+      box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top
+    )) return null;
+    return { x: cx, y: cy, box, offset };
+  }
+  const previous = n.offset && place(n.offset);
+  if (previous) return previous;
+  for (const offset of NUMBER_OFFSETS) {
+    const position = place(offset);
+    if (position) return position;
+  }
+  return null;
+}
 
 function trace(ctx, ...xy) {
   ctx.beginPath();
@@ -182,8 +213,9 @@ export class CombatFeedback {
     n.label.hidden = !label;
     n.el.style.visibility = "hidden";
     n.el.hidden = false;
-    Object.assign(n, { pos, key, kind, lane, start: now, duration: kind === "crit" || kind === "ability" ? 970 : kind === "hit" || kind === "tick" ? 740 : 870 });
+    Object.assign(n, { pos, key, kind, lane, offset: null, start: now, duration: kind === "crit" || kind === "ability" ? 970 : kind === "hit" || kind === "tick" ? 740 : 870 });
     n.halfWidth = n.el.offsetWidth / 2;
+    n.halfHeight = n.el.offsetHeight / 2;
   }
 
   clearCast(key, ability) {
@@ -200,7 +232,7 @@ export class CombatFeedback {
     if (this.bursts.length > 56) this.bursts.shift();
   }
 
-  syncStatuses(units, project, anchors, bounds) {
+  syncStatuses(units, project, anchors, bounds, occupied) {
     const visible = new Map();
     for (const [key, v] of units) {
       if (v.statuses?.size && v.ui.visible && v.root.visible && !v.dead) visible.set(key, v);
@@ -215,8 +247,6 @@ export class CombatFeedback {
       const { bar, left, right } = anchors(v);
       bars.set(key, { center: project(bar), left: project(left).x, right: project(right).x });
     }
-    const occupied = [...document.querySelectorAll("#synergies:not(.off), #scoutPanel:not(.hidden), #bagPanel:not(.hidden), #dmgPanel:not(.hidden)")]
-      .map((panel) => panel.getBoundingClientRect());
     for (const [key, v] of visible) {
       const bar = bars.get(key);
       let dock = this.docks.get(key);
@@ -287,16 +317,28 @@ export class CombatFeedback {
 
   draw(units, project, anchors, rect) {
     const now = performance.now(), width = rect.width, height = rect.height, reduced = this.motion.matches;
-    this.syncStatuses(units, project, anchors, rect);
-    for (const n of this.numbers) {
-      if (n.el.hidden) continue;
+    const numbers = this.numbers.filter((n) => !n.el.hidden).sort((a, b) => a.start - b.start);
+    const occupied = numbers.length || [...units.values()].some((v) => v.statuses?.size) ? hudRects() : [];
+    this.syncStatuses(units, project, anchors, rect, occupied);
+    const resized = width !== this.width || height !== this.height;
+    this.width = width;
+    this.height = height;
+    for (const n of numbers) {
       const p = (now - n.start) / n.duration;
       if (p >= 1) { n.el.hidden = true; continue; }
+      if (resized) {
+        n.halfWidth = n.el.offsetWidth / 2;
+        n.halfHeight = n.el.offsetHeight / 2;
+        n.offset = null;
+      }
       const src = project(n.pos);
       const critical = n.kind === "crit", scale = reduced ? 1 : 1 + (critical ? .26 : .13) * Math.sin(Math.PI * Math.min(1, p / .29));
       const travel = reduced ? 0 : ease(p) * (critical ? 35 : n.kind === "tick" ? 16 : 25);
-      const x = clamp(src.x + n.lane * 33, rect.left + n.halfWidth + 6, rect.right - n.halfWidth - 6);
-      const y = clamp(src.y - 24 - travel - Math.abs(n.lane) * 11, rect.top + 19, rect.bottom - 24);
+      const position = numberPosition(n, src.x + n.lane * 30, src.y - 24 - travel - Math.abs(n.lane) * 11, scale, rect, occupied);
+      if (!position) { n.el.style.visibility = "hidden"; continue; }
+      const { x, y, box, offset } = position;
+      n.offset = offset;
+      occupied.push(box);
       n.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${scale.toFixed(3)})`;
       n.el.style.opacity = String(Math.min(1, (1 - p) / .27));
       n.el.style.visibility = "visible";
