@@ -1,9 +1,10 @@
 // 3D battlefield: renderer, fixed camera, hex tiles, unit visuals, picking and effects. No gameplay logic lives here.
 import * as THREE from "./vendor/three.module.min.js";
 import { buildArena, boardXZ, benchXZ, BENCH_TOP, COLS, ROWS, BENCH, R } from "./arena.js";
-import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js";
+import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js?v=2";
 import { DEFAULT_ARENA_SKIN, normalizeArenaSkin } from "./arena-skin-catalog.js";
-import { buildArenaSkin, loadArenaSkinArt, skinCameraTarget } from "./arena-skin-scene.js";
+import { buildArenaSkin, loadArenaSkinArt, skinCameraTarget } from "./arena-skin-scene.js?v=3";
+import { createBenchMotion } from "./bench-motion.js?v=2";
 import { UnitVisual, Effects, uiTex, measureSprite } from "./units.js?v=2";
 import { CombatFeedback } from "./combat-feedback.js?v=2";
 import { styleOf, artPath, ART } from "./art.js";
@@ -88,6 +89,7 @@ export class Scene3D {
     this.defaultArena = terraceArt ? buildVerdantTerrace(this.scene, q, terraceArt) : buildArena(this.scene, q);
     this.arena = this.defaultArena;
     this.defaultArenaNodes = [...this.scene.children];
+    this.benchMotion = createBenchMotion(this.scene);
     this.defaultBackground = this.scene.background;
     this.defaultFog = this.scene.fog;
     this.terraceAvailable = Boolean(terraceArt);
@@ -109,9 +111,9 @@ export class Scene3D {
     let selected = id;
     if (id !== DEFAULT_ARENA_SKIN) {
       try {
-        const texture = await loadArenaSkinArt(id);
+        const art = await loadArenaSkinArt(id);
         this.skinArena ??= buildArenaSkin(this.scene, QUALITY[this.qname]);
-        this.skinArena.select(id, texture);
+        this.skinArena.select(id, art);
       } catch (error) {
         console.warn("Arena artwork is unavailable. Using the default arena.", error);
         selected = DEFAULT_ARENA_SKIN;
@@ -461,6 +463,13 @@ export class Scene3D {
     return best;
   }
   cellScreen(cell, lift = 0.9) { const w = this.worldOf(cell, false); return this.screenOf(new THREE.Vector3(w.x, w.y + lift, w.z)); } // used by UI tests
+  deploymentGround() {
+    const source = this.arena.groundSource?.(this.camera);
+    if (!source) return null;
+    const view = this.canvas.getBoundingClientRect();
+    return { ...source, x: view.left + source.x * view.width, y: view.top + source.y * view.height,
+      width: source.width * view.width, height: source.height * view.height };
+  }
   screenOf(v3, r = this.canvas.getBoundingClientRect()) { const p = v3.clone().project(this.camera); return { x: r.left + (p.x * 0.5 + 0.5) * r.width, y: r.top + (-p.y * 0.5 + 0.5) * r.height }; }
   // ---- commander on the podium ----
   setCommander(id, def, fcolor) {
@@ -485,6 +494,13 @@ export class Scene3D {
   clampWalk(x, z) { const cx = -0.2, cz = 0.6, rx = 11.4, rz = 9.4, nx = (x - cx) / rx, nz = (z - cz) / rz, r = Math.hypot(nx, nz); return r > 1 ? { x: cx + nx / r * rx, z: cz + nz / r * rz } : { x, z }; }
   setInput(ix, iz, jump) { this.input = { ix, iz, jump }; }
   localPose() { const w = this.me; return w ? { x: w.x, y: w.y, z: w.z, yaw: w.yaw, mv: !!this.meV.mv } : null; }
+  localEmoteAnchor() {
+    if (this.me) {
+      const { x, y, z } = this.me;
+      return this.screenOf(new THREE.Vector3(x, y + 2.05, z));
+    }
+    return this.commanderVisual ? this.screenOf(this.commanderVisual.worldPos(3.4)) : null;
+  }
   teleportLocal(x, z, yaw) { if (this.me) { this.meV.vy = 0; this.meV.lift = 0; this.me.place(x, this.groundY(x, z), z, yaw ?? this.me.yaw); } }
   setRemote(list) { // [{key, cmd, x, z, y, yaw, mv}] trainers visible on the island being viewed
     this.remote ||= new Map(); const want = new Set(list.map((r) => r.key));
@@ -531,6 +547,8 @@ export class Scene3D {
     if (this.remote) for (const r of this.remote.values()) { const w = r.walker; if (!w) continue; const t = r.tgt, k = Math.min(1, dt * 10); w.x += (t.x - w.x) * k; w.z += (t.z - w.z) * k; w.y += (t.y - w.y) * k; w.yaw = angLerp(w.yaw, t.yaw, dt * 12); w.group.position.set(w.x, w.y, w.z); w.group.rotation.y = w.yaw; w.pose(dt, !!t.mv); }
     if (this.shakeT > 0) { this.shakeT -= dt; const a = this.shakeT; this.camera.position.set(this.basePos.x + (Math.random() - 0.5) * a, this.basePos.y + (Math.random() - 0.5) * a, this.basePos.z); } else if (this.basePos) this.camera.position.copy(this.basePos);
     this.camera.lookAt(this.cameraTarget);
+    this.benchMotion.frame({ arenaId: this.arenaSkinId, visible: arenaVisible, camera: this.camera,
+      viewport: this.canvas, benchXZ: this.benchXZ, units: this.units, time: this.t, combat: Boolean(this.combatView) });
     this.renderer.render(this.scene, this.camera);
     if (this.combatView && this.feedback) {
       const rect = this.canvas.getBoundingClientRect();

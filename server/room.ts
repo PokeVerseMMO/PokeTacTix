@@ -4,6 +4,8 @@ import { BY_ID, GOGO, RULES, TRANSFORM } from "./data.ts";
 import { simulate, type CombatResult, type Slot } from "./combat.ts";
 import { recordMatch, getProfile, rankInfo } from "./profiles.ts";
 import { normalizeCosmetics } from "../client/finals-cosmetics.js";
+import { REWARD_MIN_ROUND } from "../client/cosmetic-catalog.js";
+import { getCosmeticWallet, recordCosmeticMatch } from "./cosmetic-wallet.ts";
 import {
   absorb, act, trapReward, addPlayer, pk, xpNeed, autoBless, autoCard, autoPick, botTurn, deployed, eliminate, encounterOf, hasBlessingChoice, isBossEncounter, isNpcRound, newMatch, npcReward, prepare, recordResult, reward, rerollCost, traitCounts,
   type Action, type Match, type Player,
@@ -74,6 +76,7 @@ export class Room {
   lobbyClock: { endsAt: number; duration: number } | null = null;
   placements = 0; fights = new Map<number, Fight>();
   onFinish?: () => void; log: string[] = []; ranked = false; npcMeta: { name: string; boss: boolean } | null = null; rewards = new Map<number, string>();
+  private cosmeticWallets = new WeakMap<Player, string>();
 
   constructor(id: string, difficulty: "Beginner" | "Intermediate" | "Hard" = "Intermediate", seed = Date.now()) {
     this.id = id; this.difficulty = difficulty; this.match = newMatch(seed);
@@ -82,10 +85,15 @@ export class Room {
   get humans() { return this.match.players.filter((p) => p.human); }
   get open() { return !this.started && this.match.players.length < LOBBY_CAPACITY; }
 
-  join(name: string, commander: string, conn: Conn, cosmetics?: unknown): Player | null {
+  join(name: string, commander: string, conn: Conn, wallet?: string | null): Player | null {
     if (!this.open) return null;
     const p = addPlayer(this.match, name, true, commander);
-    p.cosmetics = normalizeCosmetics(cosmetics);
+    p.cosmetics = normalizeCosmetics();
+    if (wallet) {
+      this.cosmeticWallets.set(p, wallet);
+      try { p.cosmetics = normalizeCosmetics(getCosmeticWallet(wallet).equipped); }
+      catch (e) { console.warn("could not read cosmetic loadout:", (e as Error).message); }
+    }
     this.conns.set(p.seat, conn);
     this.broadcastLobby();
     return p;
@@ -363,6 +371,7 @@ export class Room {
   }
 
   finish() {
+    if (this.finished) return;
     this.finished = true; this.match.phase = "Finished";
     if (this.timer) clearTimeout(this.timer);
     const players = this.match.players;
@@ -377,14 +386,22 @@ export class Room {
     const standings = players
       .map((p) => ({ seat: p.seat, name: p.name, placement: p.placement!, human: p.human, commander: p.commander, cosmetics: p.cosmetics }))
       .sort((a, b) => a.placement - b.placement);
+    const rewarded = new Set<string>();
     for (const [seat, c] of this.conns) {
       const me = this.match.players[seat];
       let rank: any = null;
+      let cosmeticReward: ReturnType<typeof recordCosmeticMatch> | undefined;
       if (me && me.human) {
         const r = recordMatch(me.name, me.placement ?? 8, this.ranked);
         rank = { delta: r.delta, ranked: this.ranked, ...r.rank, matches: r.profile.matches, wins: r.profile.wins, best: r.profile.best };
+        const wallet = this.cosmeticWallets.get(me);
+        if (wallet && this.match.round >= REWARD_MIN_ROUND && !rewarded.has(wallet)) {
+          rewarded.add(wallet);
+          try { cosmeticReward = recordCosmeticMatch(wallet, me.placement ?? 8); }
+          catch (e) { console.warn("could not save cosmetic match reward:", (e as Error).message); }
+        }
       }
-      c.send({ t: "over", seat, placement: me?.placement ?? 8, standings, rank });
+      c.send({ t: "over", seat, placement: me?.placement ?? 8, standings, rank, cosmeticReward });
     }
     this.onFinish?.();
   }

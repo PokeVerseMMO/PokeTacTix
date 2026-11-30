@@ -1,4 +1,6 @@
 // Deployment artwork shared by the loadout preview and the match renderer.
+import { paintEmberglassGround } from "./emberglass-ground.js?v=2";
+
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const ease = t => 1 - (1 - clamp(t)) ** 3;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -216,18 +218,44 @@ function prism(g,t,radius,_origin,sprite,height) {
   g.restore();
 }
 
-const fractures = [
-  [[0,0],[-.28,-.05],[-.39,-.17],[-.68,-.15],[-.81,-.22]],
-  [[0,0],[.19,-.02],[.38,.11],[.63,.09],[.83,.18]],
-  [[0,0],[-.13,.12],[-.06,.22],[-.23,.33],[-.20,.45]],
-  [[0,0],[.11,-.15],[.09,-.29],[.31,-.37],[.25,-.47]],
-  [[-.39,-.17],[-.41,-.02],[-.54,.11],[-.64,.10]],
-  [[.38,.11],[.28,.23],[.48,.37],[.42,.44]]
-];
-
 const emberImpact = .35;
 
-function emberglass(g,t,radius) {
+function impactDebris(g, impact, radius, ground) {
+  // Dust travels along the floor; heavier chipped rock lifts briefly and drops.
+  for (let i = 0; i < 9; i++) {
+    const p = clamp((impact - (i % 3) * .025) / .48);
+    if (p <= 0 || p >= 1) continue;
+    const angle = i * 2.399 + .42;
+    const travel = radius * (.31 + ease(p) * (.77 + (i % 4) * .13));
+    const x = Math.cos(angle) * travel, y = Math.sin(angle) * travel * .39;
+    g.save();
+    g.translate(x, y - radius * p * .12);
+    g.globalAlpha = Math.sin(Math.PI * p) * (.20 + (i % 3) * .037);
+    bloom(g, radius * (.12 + p * .22), '#d9d4ce84');
+    g.restore();
+
+    const stone = clamp((impact - (i % 4) * .019) / .39);
+    if (stone <= 0 || stone >= 1) continue;
+    const rise = radius * Math.sin(stone * Math.PI) * (.30 + i % 4 * .12);
+    const size = Math.max(.9, radius * (.039 + i % 4 * .014));
+    g.save();
+    g.translate(x * .83, y * .83 - rise);
+    g.rotate(angle + stone * 3.1);
+    g.globalAlpha = 1 - ease((stone - .64) / .36);
+    trace(g, [[-size,-size*.36],[size*.31,-size*.78],[size,size*.17],[size*.24,size*.74],[-size*.62,size*.5]], true);
+    g.clip();
+    if (ground) {
+      const sx = ground.width * (.34 + i * .03);
+      const sy = ground.height * (.38 + (i % 4) * .05);
+      g.drawImage(ground, sx, sy, ground.width * .12, ground.height * .18, -size, -size, size * 2, size * 2);
+      g.fillStyle = '#16121d35';
+    } else g.fillStyle = '#2d26396a';
+    g.fillRect(-size, -size, size * 2, size * 2);
+    g.restore();
+  }
+}
+
+function emberglass(g,t,radius,_origin,_sprite,_height,ground) {
   g.save();
   if (t < emberImpact) {
     const falling = clamp(t/emberImpact);
@@ -239,35 +267,8 @@ function emberglass(g,t,radius) {
   }
 
   const impact = (t-emberImpact)/(1-emberImpact);
-  const strike = ease(impact/.14), cool = 1-ease((impact-.50)/.50);
-  g.globalAlpha = cool*strike*.90;
-  bloom(g,radius*.94,'#e55d389b');
-  const dust = clamp(impact/.47);
-  if (dust > 0 && dust < 1) {
-    g.globalAlpha = Math.sin(Math.PI*dust)*.59;
-    g.strokeStyle = '#ffc99d'; g.lineWidth = mix(2.8,.75,dust);
-    const ring = radius*mix(.30,.91,ease(dust));
-    g.beginPath(); g.ellipse(0,0,ring,ring*.38,0,.16,Math.PI-.14); g.stroke();
-  }
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [i, crack] of fractures.entries()) {
-    const growth = ease((impact-i*.025)/.30)*(crack.length-1);
-    if (growth <= 0) continue;
-    const tip = Math.min(Math.floor(growth),crack.length-2);
-    const a = crack[tip], b = crack[tip+1], u = growth-tip;
-    const points = [...crack.slice(0,tip+1), [mix(a[0],b[0],u),mix(a[1],b[1],u)]];
-    trace(g,points.map(([x,y])=>[x*radius,y*radius]));
-    g.globalAlpha = cool*.90; g.strokeStyle = '#572e30'; g.lineWidth = Math.max(2.3,radius*.103); g.stroke();
-    g.strokeStyle = '#ee783f'; g.lineWidth = Math.max(1.25,radius*.052); g.stroke();
-    g.strokeStyle = i < 3 ? '#ffd096' : '#fca268'; g.lineWidth = .92; g.stroke();
-  }
-  for (let i=0; i<13; i++) {
-    const p = clamp((impact-(i%5)*.031)/.85), angle = 2.4*i;
-    if (p <= 0 || p >= 1) continue;
-    const x = Math.cos(angle)*radius*ease(p)*(.47+(i%4)*.13);
-    const y = Math.sin(angle)*radius*.23-radius*Math.sin(p*Math.PI)*(.38+(i%3)*.2);
-    spark(g,x,y,radius*(.032+(i%4)*.011),i%2 ? '#ffb16e' : '#ff7442',Math.sin(p*Math.PI)*.92);
-  }
+  paintEmberglassGround(g, impact, radius, ground);
+  impactDebris(g, impact, radius, ground);
   g.restore();
 }
 
@@ -314,7 +315,7 @@ export const DEPLOYMENT_STYLES = Object.freeze({
   ripples: { name: "Moonwake Ripple", description: "Blue ripples and droplets spread across the hex.", draw: ripples, duration: 1100, reveal: .27 },
   petals: { name: "Petal Vortex", description: "Cherry blossom petals spiral upward from the hex around the arriving Pokémon.", draw: petals, duration: 1380, reveal: .36 },
   prism: { name: "Prism Refraction", description: "Cyan and violet reflections converge and scatter into shards of light.", draw: prism, duration: 1190, reveal: .36 },
-  embers: { name: "Emberglass Landing", description: "The Pokémon drops onto the hex, sending cracks and sparks across the floor.", draw: emberglass, duration: 1200, reveal: 0 },
+  embers: { name: "Emberglass Landing", description: "The Pokémon’s impact cracks the arena floor beneath it.", draw: emberglass, duration: 1200, reveal: 0 },
   stars: { name: "Constellation Drop", description: "A falling star traces a constellation at the Pokémon’s feet.", draw: starlight, duration: 1200, reveal: .36 },
 });
 
@@ -340,9 +341,9 @@ export function deploymentPose(id, t) {
   };
 }
 
-export function paintDeployment(ctx, id, progress, { point, origin, radius, sprite, spriteHeight }) {
+export function paintDeployment(ctx, id, progress, { point, origin, radius, sprite, spriteHeight, ground }) {
   ctx.save();
   ctx.translate(point.x, point.y);
-  DEPLOYMENT_STYLES[id].draw?.(ctx, progress, radius, { x: origin.x-point.x, y: origin.y-point.y }, sprite, spriteHeight);
+  DEPLOYMENT_STYLES[id].draw?.(ctx, progress, radius, { x: origin.x-point.x, y: origin.y-point.y }, sprite, spriteHeight, ground);
   ctx.restore();
 }

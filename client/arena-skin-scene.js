@@ -8,6 +8,7 @@ import { slabGeometry } from "./scenery.js";
 const ART_ASPECT = 16 / 9;
 const COURT_HALF_WIDTH = 9.25;
 const COURT_HALF_DEPTH = 8.12;
+const skinBenchXZ = (index) => ({ x: benchXZ(index).x, z: 7.23 });
 export const skinCameraTarget = new THREE.Vector3(0, 0, 0);
 
 // Fit the camera to the painted front and rear edges. The art and the live
@@ -27,11 +28,46 @@ function cameraFit([[leftFar, farY], [rightFar], [rightNear, nearY], [leftNear]]
   };
 }
 
+function frameSkinCamera(camera, fit, w, h) {
+  camera.fov = fit.fov;
+  camera.position.copy(fit.position);
+  camera.lookAt(skinCameraTarget);
+  camera.setViewOffset(16, 9, (1 - fit.centerX - w / 2) * 16, (1 - fit.centerY - h / 2) * 9, w * 16, h * 9);
+  camera.updateMatrixWorld();
+}
+
+// Register the artwork to the ten existing slot centers in the painted view.
+// The lobby and match share these coordinates even when the live camera shows extra margins.
+export function arenaBenchBounds(board) {
+  const camera = new THREE.PerspectiveCamera();
+  frameSkinCamera(camera, cameraFit(board), 1, 1);
+  const projectSeat = (index) => {
+    const { x, z } = skinBenchXZ(index);
+    return new THREE.Vector3(x, BENCH_TOP + .03, z).project(camera);
+  };
+  const first = projectSeat(0);
+  const spacing = (projectSeat(1).x - first.x) / 2;
+  const width = spacing * BENCH;
+  const height = width * ART_ASPECT * (128 / 1500) * .78;
+  return new THREE.Vector4((first.x + 1 - spacing) / 2, (1 - first.y) / 2 - height * .54, width, height);
+}
+
 const artwork = new THREE.TextureLoader();
-export async function loadArenaSkinArt(id) {
-  const texture = await artwork.loadAsync(ARENA_SKINS[id].art);
+async function loadPainting(url) {
+  const texture = await artwork.loadAsync(url);
   texture.flipY = false;
   return texture;
+}
+
+export async function loadArenaSkinArt(id) {
+  const skin = ARENA_SKINS[id];
+  const [painting, bench] = await Promise.allSettled([loadPainting(skin.art), loadPainting(skin.benchArt)]);
+  if (painting.status === "rejected") {
+    if (bench.status === "fulfilled") bench.value.dispose();
+    throw painting.reason;
+  }
+  if (bench.status === "rejected") console.warn("Bench artwork is unavailable. Using the stone bench.", bench.reason);
+  return { painting: painting.value, bench: bench.status === "fulfilled" ? bench.value : null };
 }
 
 const plateVertex = `
@@ -44,6 +80,9 @@ const plateVertex = `
 const plateFragment = `
   varying vec2 screenUV;
   uniform sampler2D painting;
+  uniform sampler2D benchArt;
+  uniform vec4 benchBounds;
+  uniform bool showBenchArt;
   uniform sampler2D atmosphere;
   uniform vec2 windowSize;
   uniform float brightness;
@@ -63,6 +102,13 @@ const plateFragment = `
       vec2 inset = min(artUV, 1. - artUV);
       float margin = min(windowSize.x > 1. ? inset.x : 1., windowSize.y > 1. ? inset.y : 1.);
       color = mix(outer * .48 + vec3(.025, .024, .042), color, smoothstep(-.016, .034, margin));
+    }
+    if (showBenchArt) {
+      vec2 benchUV = (artUV - benchBounds.xy) / benchBounds.zw;
+      if (all(greaterThanEqual(benchUV, vec2(0.))) && all(lessThanEqual(benchUV, vec2(1.)))) {
+        vec4 bench = texture2D(benchArt, benchUV);
+        color = mix(color, bench.rgb, bench.a);
+      }
     }
     float gray = dot(color, vec3(.2126, .7152, .0722));
     color = mix(vec3(gray), color, saturation) * brightness;
@@ -100,25 +146,26 @@ function makeFixtures() {
   const reserve = new THREE.Group();
   reserve.visible = false;
   root.add(reserve);
-  const bench = (index) => ({ x: benchXZ(index).x, z: 7.23 });
+  const stoneBench = new THREE.Group();
+  root.add(stoneBench);
   const stonePad = slabGeometry(1.42, .86, BENCH_TOP, 411, .062);
   const line = new THREE.BoxGeometry(1.18, .023, .036);
   const inlay = new THREE.PlaneGeometry(1.25, .63);
   inlay.rotateX(-Math.PI / 2);
   const reserveMark = new THREE.MeshBasicMaterial({ color: 0xcebad7, transparent: true, opacity: .21, depthWrite: false });
   for (let i = 0; i < BENCH; i++) {
-    const { x, z } = bench(i);
+    const { x, z } = skinBenchXZ(i);
     const step = new THREE.Mesh(stonePad, stone);
     step.position.set(x, 0, z);
     step.castShadow = step.receiveShadow = true;
     const seam = new THREE.Mesh(line, trim);
     seam.position.set(x, .34, z + .475);
-    root.add(step, seam);
+    stoneBench.add(step, seam);
     const inset = new THREE.Mesh(inlay, reserveMark);
     inset.position.set(1.2 - x, .025, .5 - z);
     reserve.add(inset);
   }
-  return { root, podium, reserve, bench, stone, base, trim, reserveMark };
+  return { root, podium, reserve, stoneBench, stone, base, trim, reserveMark };
 }
 
 export function buildArenaSkin(scene, quality) {
@@ -136,6 +183,7 @@ export function buildArenaSkin(scene, quality) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       painting: { value: null }, atmosphere: { value: atmosphere }, windowSize: { value: new THREE.Vector2(1, 1) },
+      benchArt: { value: null }, benchBounds: { value: new THREE.Vector4() }, showBenchArt: { value: false },
       brightness: { value: 1 }, saturation: { value: 1 },
     },
     vertexShader: plateVertex, fragmentShader: plateFragment, depthWrite: false, depthTest: false, toneMapped: false,
@@ -176,14 +224,29 @@ export function buildArenaSkin(scene, quality) {
   };
 
   return {
-    root, podium: fixtures.podium, oppBench: fixtures.reserve, benchXZ: fixtures.bench,
+    root, podium: fixtures.podium, oppBench: fixtures.reserve, benchXZ: skinBenchXZ,
     opponentBenchTop: 0, opponentReserveScale: .78,
-    select(next, texture) {
+    get benchBottom() {
+      const { y, w } = material.uniforms.benchBounds.value;
+      return .5 + (y + w - .5) / material.uniforms.windowSize.value.y;
+    },
+    groundSource() {
+      const { painting, windowSize, brightness, saturation } = material.uniforms;
+      const width = 1 / windowSize.value.x, height = 1 / windowSize.value.y;
+      return { image: painting.value.image, x: (1 - width) / 2, y: (1 - height) / 2, width, height,
+        brightness: brightness.value, saturation: saturation.value };
+    },
+    select(next, { painting, bench }) {
       id = next;
       skin = ARENA_SKINS[id];
       fit = cameraFit(skin.board);
       material.uniforms.painting.value?.dispose();
-      material.uniforms.painting.value = texture;
+      material.uniforms.painting.value = painting;
+      material.uniforms.benchArt.value?.dispose();
+      material.uniforms.benchArt.value = bench;
+      material.uniforms.showBenchArt.value = Boolean(bench);
+      material.uniforms.benchBounds.value.copy(arenaBenchBounds(skin.board));
+      fixtures.stoneBench.visible = !bench;
       root.name = skin.name;
       fixtures.stone.color.setHex(skin.stone);
       fixtures.base.color.setHex(skin.stone);
@@ -203,11 +266,7 @@ export function buildArenaSkin(scene, quality) {
     frameCamera(camera, aspect) {
       const w = Math.max(1, aspect / ART_ASPECT), h = Math.max(1, ART_ASPECT / aspect);
       material.uniforms.windowSize.value.set(w, h);
-      camera.fov = fit.fov;
-      camera.position.copy(fit.position);
-      camera.lookAt(skinCameraTarget);
-      camera.setViewOffset(16, 9, (1 - fit.centerX - w / 2) * 16, (1 - fit.centerY - h / 2) * 9, w * 16, h * 9);
-      camera.updateMatrixWorld();
+      frameSkinCamera(camera, fit, w, h);
     },
     setPhase(phase) {
       const next = phase === "Combat";

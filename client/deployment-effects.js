@@ -1,8 +1,7 @@
-import { DEFAULT_DEPLOYMENT, DEPLOYMENT_STYLES, deploymentPose, normalizeDeployment, paintDeployment } from "./deployment-painter.js?v=4";
+import { DEFAULT_DEPLOYMENT, DEPLOYMENT_STYLES, deploymentPose, normalizeDeployment, paintDeployment } from "./deployment-painter.js?v=8";
+import { captureEmberglassGround } from "./emberglass-ground.js?v=2";
 import { ARENA_SKINS } from "./arena-skin-catalog.js";
 
-const STORAGE = "deploymentEffect";
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = n => Math.max(0, Math.min(1, n));
 const spriteCache = new Map();
 
@@ -48,6 +47,13 @@ function deploymentProjection(scene, cell) {
   return { point, radius: Math.max(12, Math.min(76, Math.abs(point.x-neighbor.x)*.55)), pixelsPerLift: Math.max(1, Math.abs(point.y-rise.y)) };
 }
 
+function previewGround(image, width, height) {
+  if (!image.naturalWidth) return null;
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const imageWidth = image.naturalWidth * scale, imageHeight = image.naturalHeight * scale;
+  return { image, x: (width - imageWidth) / 2, y: (height - imageHeight) / 2, width: imageWidth, height: imageHeight };
+}
+
 function canvasLayer(canvas) {
   const ctx = canvas.getContext("2d");
   return {
@@ -79,7 +85,8 @@ export function createDeploymentEffects(canvas, spritePath) {
   }
 
   const sameCell = (unit, event) => unit?.col === event.cell.col && unit?.row === event.cell.row;
-  const progress = (event, now) => clamp((now-(event.started ??= now))/DEPLOYMENT_STYLES[id].duration);
+  // Equipping a style opts into its full animation. Classic is the standard placement.
+  const progress = (event, now) => clamp((now-(event.started ??= now)) / DEPLOYMENT_STYLES[id].duration);
 
   return {
     begin(style) { clear(); id = normalizeDeployment(style); },
@@ -87,10 +94,10 @@ export function createDeploymentEffects(canvas, spritePath) {
     cancel(uid) { events.delete(uid); },
     observe(previous, next, onOwnBoard) {
       // Preload held Pokémon so the Prism silhouettes are ready for the first frame of an arrival.
-      if (id === "prism" && next.phase === "Preparation" && onOwnBoard && !reducedMotion.matches) {
+      if (id === "prism" && next.phase === "Preparation" && onOwnBoard) {
         for (const unit of next.you.units) if (unit.col === null) prepareSprite(spritePath(unit));
       }
-      if (id === DEFAULT_DEPLOYMENT || reducedMotion.matches || !onOwnBoard ||
+      if (id === DEFAULT_DEPLOYMENT || !onOwnBoard ||
           previous?.phase !== "Preparation" || next.phase !== "Preparation" || previous.round !== next.round) {
         clear(); return false;
       }
@@ -102,7 +109,8 @@ export function createDeploymentEffects(canvas, spritePath) {
       for (const unit of after.values()) {
         if (unit.col === null || before.get(unit.uid)?.col !== null) continue;
         const slot = bench.findIndex(entry => entry.uid === unit.uid);
-        events.set(unit.uid, { cell: { col: unit.col, row: unit.row }, slot, sprite: id === "prism" ? prepareSprite(spritePath(unit)) : null });
+        const sprite = id === "prism" ? prepareSprite(spritePath(unit)) : null;
+        events.set(unit.uid, { cell: { col: unit.col, row: unit.row }, slot, sprite });
         deployed = true;
       }
       return deployed;
@@ -117,17 +125,22 @@ export function createDeploymentEffects(canvas, spritePath) {
       return { ...pose, height: pose.rise*radius/pixelsPerLift };
     },
     draw(scene, now) {
-      if (reducedMotion.matches) { clear(); return; }
       for (const [uid, event] of events) if (progress(event, now) >= 1) events.delete(uid);
       if (!events.size) { if (!canvas.hidden) clear(); return; }
       canvas.hidden = false;
-      layer.draw(ctx => {
+      layer.draw((ctx, width, height) => {
+        const view = id === "embers" ? `${scene.arenaSkinId}/${width}/${height}` : null;
         for (const [uid, event] of events) {
           const cell = event.cell, { point, radius, pixelsPerLift } = deploymentProjection(scene, cell);
+          const t = progress(event, now);
           const origin = scene.cellScreen({ bench: event.slot }, .18);
           const visual = scene.units.get("u"+uid);
           const spriteHeight = Math.max(radius, pixelsPerLift*((visual?.hudRise ?? 2.05)-.15));
-          paintDeployment(ctx, id, progress(event, now), { point, origin, radius, sprite: event.sprite?.image, spriteHeight });
+          if (view !== null && event.groundView !== view) {
+            event.ground = captureEmberglassGround(scene.deploymentGround(), point, radius);
+            event.groundView = view;
+          }
+          paintDeployment(ctx, id, t, { point, origin, radius, sprite: event.sprite?.image, spriteHeight, ground: event.ground });
         }
       });
     },
@@ -136,16 +149,14 @@ export function createDeploymentEffects(canvas, spritePath) {
 
 const PREVIEW_UNITS = { pikachu: "Pikachu", eevee: "Eevee", scyther: "Scyther" };
 
-export function createDeploymentPicker(dialog, launcher, spritePath) {
+export function createDeploymentPicker(dialog, launcher, spritePath, arenaId, wallet, openShop) {
   const get = selector => dialog.querySelector(selector);
   const canvas = get("canvas"), layer = canvasLayer(canvas);
   const unit = get("[data-deploy-unit]"), bench = get("[data-deploy-bench-unit]");
   const art = get("[data-deploy-arena]"), preview = get("[data-deploy-play]");
   const equip = get("[data-deploy-equip]"), status = get("[data-deploy-status]");
   const sample = get("[data-deploy-sample]");
-  let equipped = DEFAULT_DEPLOYMENT;
-  try { equipped = normalizeDeployment(localStorage.getItem(STORAGE)); } catch {}
-  let viewed = equipped, frame = 0, replaying = false, sampleImage = null, sampleRequest = 0;
+  let viewed = DEFAULT_DEPLOYMENT, frame = 0, replaying = false, sampleImage = null, sampleRequest = 0;
 
   sample.replaceChildren(...Object.entries(PREVIEW_UNITS).map(([id, name]) => new Option(name, id)));
   const choices = Object.entries(DEPLOYMENT_STYLES).map(([id, style]) => {
@@ -153,6 +164,7 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
     button.type = "button";
     button.dataset.deployChoice = id;
     const swatch = document.createElement("i"), tag = document.createElement("small");
+    swatch.dataset.deploySwatch = id;
     swatch.setAttribute("aria-hidden", "true");
     tag.textContent = "Equipped";
     button.append(swatch, style.name, tag);
@@ -174,15 +186,17 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
   }
 
   function update() {
+    const equipped = wallet.equipped("deployment"), owned = wallet.owns("deployment", viewed);
     const style = DEPLOYMENT_STYLES[viewed];
     get("[data-deploy-name]").textContent = style.name;
     get("[data-deploy-description]").textContent = style.description;
     get("[data-deploy-equipped]").textContent = DEPLOYMENT_STYLES[equipped].name;
-    equip.disabled = viewed === equipped;
-    equip.textContent = equip.disabled ? "Equipped" : "Equip effect";
+    equip.disabled = viewed === equipped || (owned && (!wallet.data || wallet.busy));
+    equip.textContent = viewed === equipped ? "Equipped" : owned ? "Equip effect" : "View in shop";
     for (const button of choices) {
       button.setAttribute("aria-pressed", String(button.dataset.deployChoice === viewed));
-      button.querySelector("small").hidden = button.dataset.deployChoice !== equipped;
+      const id = button.dataset.deployChoice;
+      button.querySelector("small").textContent = id === equipped ? "Equipped" : wallet.owns("deployment", id) ? "" : "Locked";
     }
   }
 
@@ -210,10 +224,9 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
   preview.addEventListener("click", () => {
     const replay = replaying;
     stop();
-    // The button explicitly requests the animation. The system preference still applies to automatic effects in a match.
     const style = DEPLOYMENT_STYLES[viewed];
     const duration = (style.duration ?? 410)*(replay ? 1.55 : 1);
-    let start;
+    let start, ground, groundView;
     status.textContent = "";
     bench.hidden = true;
     replaying = true;
@@ -232,7 +245,12 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
         const point = { x: w*.5, y: h*.65 }, origin = { x: w*.31, y: h*.91 };
         const radius = Math.min(w*.070, h*.19, 41);
         const spriteHeight = Math.min(w*.135, h*.23, 80);
-        paintDeployment(ctx, viewed, t, { point, origin, radius, sprite: sampleImage, spriteHeight });
+        const view = `${w}/${h}/${art.currentSrc}`;
+        if (viewed === "embers" && (groundView !== view || !ground)) {
+          ground = captureEmberglassGround(previewGround(art, w, h), point, radius);
+          groundView = view;
+        }
+        paintDeployment(ctx, viewed, t, { point, origin, radius, sprite: sampleImage, spriteHeight, ground });
         const pose = deploymentPose(viewed, t);
         unit.style.opacity = String(pose.opacity);
         unit.style.transform = `translateY(${-pose.rise*radius}px) scale(${pose.spread}, ${pose.squash})`;
@@ -242,21 +260,22 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
     frame = requestAnimationFrame(draw);
   });
   sample.addEventListener("change", selectSample);
-  launcher.addEventListener("click", () => {
+  function open(id = wallet.equipped("deployment")) {
     if (dialog.open) return;
-    dialog.showModal(); art.src = ARENA_SKINS.jade.art;
-    inspect(equipped); selectSample();
-    choices.find(button => button.dataset.deployChoice === equipped)?.focus({ preventScroll: true });
-  });
+    id = normalizeDeployment(id);
+    dialog.showModal(); art.src = ARENA_SKINS[arenaId()].art;
+    inspect(id); selectSample();
+    choices.find(button => button.dataset.deployChoice === id)?.focus({ preventScroll: true });
+  }
+  launcher.addEventListener("click", () => { open(); wallet.refresh(); });
+  wallet.subscribe(() => { if (dialog.open) update(); });
   get("[data-deploy-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { if (!dialog.open) stop(); });
-  equip.addEventListener("click", () => {
-    equipped = viewed;
-    let message = `${DEPLOYMENT_STYLES[equipped].name} equipped for your next match.`;
-    try { localStorage.setItem(STORAGE, equipped); }
-    catch { message = `${DEPLOYMENT_STYLES[equipped].name} equipped for this session.`; }
-    update(); status.textContent = message;
-    choices.find(button => button.dataset.deployChoice === equipped)?.focus({ preventScroll: true });
+  equip.addEventListener("click", async () => {
+    const id = viewed;
+    if (!wallet.owns("deployment", id)) { dialog.close(); openShop("deployment", id); return; }
+    const result = await wallet.equip({ deployment: id });
+    if (dialog.open) status.textContent = result ? `${DEPLOYMENT_STYLES[id].name} equipped for your next match.` : wallet.error;
   });
-  return { get equipped() { return equipped; }, close() { if (dialog.open) dialog.close(); } };
+  return { open, get equipped() { return wallet.equipped("deployment"); }, close() { if (dialog.open) dialog.close(); } };
 }
