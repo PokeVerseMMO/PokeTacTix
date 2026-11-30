@@ -257,10 +257,13 @@ export class Scene3D {
       }
       v.setBars(u.hp ?? 1, u.mana ?? 0, !!u.showMana); v.setItems(u.items || []); v.selected = !!u.selected;
       v.statuses = u.statuses;
-      if (u.shopArrival || v.shopArrival) {
+      v.deploymentPose = u.deploymentPose;
+      const airborne = Boolean(u.deploymentPose?.airborne);
+      if (u.shopArrival || v.shopArrival || airborne || v.deploymentAirborne) {
         v.shopArrival = Boolean(u.shopArrival);
+        v.deploymentAirborne = airborne;
         v.body.visible = !v.shopArrival;
-        v.ui.visible = !v.shopArrival && !v.dead;
+        v.ui.visible = !v.shopArrival && !airborne && !v.dead;
         if (v.icons) v.icons.visible = v.ui.visible;
       }
       v.root.visible = !u.hidden && !(v.dead && v.deathT > 0.6);
@@ -499,7 +502,15 @@ export class Scene3D {
     const dt = Math.min(0.05, elapsed); this.t += dt;
     this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt, arenaVisible); this.fx.update(dt);
     if (this.useTerraceCamera) this.cameraUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
-    for (const v of this.units.values()) v.update(dt, this.t, this.cameraUp);
+    for (const v of this.units.values()) {
+      v.update(dt, this.t, this.cameraUp);
+      const pose = v.deploymentPose;
+      if (pose) {
+        v.body.position.y += pose.height;
+        v.body.scale.x *= pose.spread;
+        v.body.scale.y *= pose.squash;
+      }
+    }
     if (this.commanderVisual) this.commanderVisual.update(dt, this.t);
     if (this.me) { // local trainer: walk with the joystick/keys, jump with space
       const w = this.me, V = this.meV, inp = this.input || { ix: 0, iz: 0, jump: false }, len = Math.hypot(inp.ix, inp.iz), sp = 4.4;

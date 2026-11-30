@@ -3,10 +3,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="finals-cosmetics.css">
 <link rel="stylesheet" href="arena-skin-picker.css">
+<link rel="stylesheet" href="deployment-effects.css">
 <link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=17"><link rel="stylesheet" href="interface.css?v=22"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css?v=2"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css?v=2"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="team-lens.css?v=2"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="weatherTint" aria-hidden="true"></div>
+<canvas id="deploymentCanvas" hidden aria-hidden="true"></canvas>
 <div id="numbers"></div>
 <div id="stage">
   <!-- MENU -->
@@ -41,6 +43,7 @@
       <button id="navCollection" aria-haspopup="dialog" aria-controls="cmdPicker" aria-expanded="false"><i aria-hidden="true">&#10040;</i><span>Commanders</span></button>
       <button id="navCosmetics" aria-controls="over" disabled><i aria-hidden="true">&#10022;</i><span>Cosmetics</span></button>
       <button id="navArenaSkins" aria-haspopup="dialog" aria-controls="arenaSkinPicker"><i aria-hidden="true">&#9672;</i><span>Arena Skins</span></button>
+      <button id="navDeploymentFx" type="button" aria-haspopup="dialog" aria-controls="deploymentPicker" disabled><i aria-hidden="true">&#10038;</i><span>Deploy Effects</span></button>
       <button id="navGallery"><i aria-hidden="true">&#9638;</i><span>Gallery</span></button>
       <button id="navEncy"><i aria-hidden="true">&#9776;</i><span>Encyclopedia</span></button>
     </nav>
@@ -130,6 +133,30 @@
       <footer class="arena-skin-footer">
         <div><small>Equipped arena</small><strong data-arena-equipped></strong><p role="status"></p></div>
         <button type="button" data-arena-equip disabled>Equip arena</button>
+      </footer>
+    </dialog>
+    <dialog id="deploymentPicker" aria-labelledby="deploymentTitle">
+      <header class="deploy-picker-head">
+        <div><small>Viridian Club</small><h2 id="deploymentTitle">Deployment Effects</h2></div>
+        <button type="button" data-deploy-close aria-label="Close deployment effects">×</button>
+      </header>
+      <div class="deploy-picker-body">
+        <div data-deploy-choices role="group" aria-label="Deployment effects"></div>
+        <section class="deploy-picker-preview" aria-label="Deployment preview">
+          <div><h3 data-deploy-name></h3><p data-deploy-description></p></div>
+          <div class="deploy-picker-stage" aria-hidden="true">
+            <img data-deploy-arena alt=""><img data-deploy-bench-unit alt="" hidden><img data-deploy-unit alt="" hidden>
+            <canvas></canvas>
+          </div>
+          <div class="deploy-picker-controls">
+            <label>Pokémon <select data-deploy-sample></select></label>
+            <button type="button" data-deploy-play>Preview effect</button>
+          </div>
+        </section>
+      </div>
+      <footer class="deploy-picker-foot">
+        <div><small>Equipped effect</small><strong data-deploy-equipped></strong><p data-deploy-status role="status"></p></div>
+        <button type="button" data-deploy-equip disabled>Equip effect</button>
       </footer>
     </dialog>
   </section>
@@ -627,6 +654,6 @@
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=29"></script>
+<script type="module" src="client.js?v=31"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

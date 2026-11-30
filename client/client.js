@@ -1,5 +1,5 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=7";
+import { Scene3D } from "./scene.js?v=9";
 import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
@@ -22,8 +22,14 @@ import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
 import { createArenaCall } from "./arena-call.js";
 import { createArenaSkinPicker } from "./arena-skin-picker.js";
+import { createDeploymentEffects, createDeploymentPicker } from "./deployment-effects.js";
 const $ = (id) => document.getElementById(id);
 const arenaSkinPicker = createArenaSkinPicker($("arenaSkinPicker"), $("navArenaSkins"));
+const deploymentPicker = createDeploymentPicker($("deploymentPicker"), $("navDeploymentFx"), id => artPath("sprites", id));
+const deploymentFx = createDeploymentEffects($("deploymentCanvas"), unit => {
+  const id = unit.formArt || formId(unit);
+  return artPath("sprites", id + "_back") || artPath("sprites", id);
+});
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
 const finalsBroadcast = createFinalsBroadcast($("over"));
@@ -73,6 +79,7 @@ const show = (id, { preview = false } = {}) => {
     commandMedallion.clear();
     shopShowcase.clear();
     duelBanners.clear();
+    deploymentFx.clear();
     $("combatWait").textContent = "";
     scene?.setWeatherFx(null);
     const tool = document.querySelector('[data-tool="equipment"]');
@@ -99,6 +106,7 @@ const show = (id, { preview = false } = {}) => {
   else {
     pavilionStage.close();
     arenaSkinPicker.close();
+    deploymentPicker.close();
   }
   if (id === "over" && !preview) Audio2.music("victory_trainer");
   for (const screen of document.querySelectorAll(".screen")) {
@@ -171,6 +179,7 @@ async function loadData() {
   await loadArtManifest(base);
   pavilionStage.setRoster(DATA.rules.commanders);
   $("navCosmetics").disabled = !DATA.rules.commanders.length;
+  $("navDeploymentFx").disabled = false;
   initGallery({ DATA, show, defOf, emb, ric, portraitOf, roleName, prettyName, TIER_COLORS, TIER_NAME, RARITY_COLORS });
   if (!scene) {
     scene = await Scene3D.create($("view"), localStorage.quality || "High"); scene.setNumberContainer($("numbers")); scene.onEvolve = (v) => { Audio2.sfx("egg_hatch", 0.9); setTimeout(() => { Audio2.jingle("evolved", 0.9); Audio2.cry(v.cryKey || v.id, 1); }, 1100); }; $("quality").value = scene.qname; fit();
@@ -236,6 +245,7 @@ async function connect(mode) {
     if (ws !== socket) return;
     const commander = selectedCommander();
     matchCosmetics = finalsLoadout.equipped;
+    deploymentFx.begin(deploymentPicker.equipped);
     socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, cosmetics: matchCosmetics, difficulty: $("difficulty").value }));
     $("menuMsg").textContent = "";
     show(mode === "solo" ? "match" : "lobby");
@@ -336,6 +346,7 @@ function onMessage(m) {
     }
     syncPhaseClock(m, now, phaseChanged);
     useLocalCosmetics(m.players, m.seat);
+    deploymentFx.observe(state, m, now, scouting === null);
     state = m;
     scene.setArenaPhase(m.phase);
     if (m.phase === "Preparation") { combat = null; Audio2.music("route101"); } else if (m.phase === "Supply") combat = null;
@@ -814,7 +825,15 @@ function buildList(now, cv) {
     const e = { key: "u" + u.uid, id: u.id, art: formId(u), def: d, fcolor: fRGB(d.faction), stars: u.stars, items: itemList(u.items), hp: 1, mine: true, selected: u.uid === selUid, spawnFx: !fresh, noPop: fresh };
     if (isDrag) { const p = scene.groundPoint(ptr.x, ptr.y, 0.9); if (p) { e.world = { x: p.x, z: p.z, y: 0.9 }; e.instant = true; } else e.cell = { col: u.col ?? 0, row: u.row ?? 0 }; }
     else e.cell = u.col !== null ? { col: u.col, row: u.row } : { bench: bench.indexOf(u) };
-    list.push(shopUnitVisual(e, u, now));
+    shopUnitVisual(e, u, now);
+    if (isDrag) deploymentFx.cancel(u.uid);
+    const arrival = !isDrag && deploymentFx.presentation(u.uid, now);
+    if (arrival) {
+      e.instant = true;
+      e.shopArrival = arrival.hide;
+      e.deploymentPose = arrival.pose;
+    }
+    list.push(e);
   }
   return list;
 }
@@ -943,6 +962,7 @@ function loop(now) {
     commander: commandMedallion.grid,
   });
   scene.frame(Boolean(inMatch));
+  if (inMatch && scouting === null) deploymentFx.draw(scene, now);
   if (inMatch) { renderDmg(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
@@ -1168,6 +1188,7 @@ function setScouting(seat, restoreFocus = false) {
       !$("settingsPanel").classList.contains("hidden") || document.body.classList.contains("modalpick")))) return;
   const previousSeat = scouting;
   scouting = seat;
+  deploymentFx.clear();
   selUid = hoverTip = drag = null;
   unitInspector.hideTip();
   refreshHud();
