@@ -1,9 +1,52 @@
-import { DEFAULT_DEPLOYMENT, DEPLOYMENT_STYLES, landingPose, normalizeDeployment, paintDeployment } from "./deployment-painter.js";
+import { DEFAULT_DEPLOYMENT, DEPLOYMENT_STYLES, deploymentPose, normalizeDeployment, paintDeployment } from "./deployment-painter.js?v=4";
 import { ARENA_SKINS } from "./arena-skin-catalog.js";
 
 const STORAGE = "deploymentEffect";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = n => Math.max(0, Math.min(1, n));
+const spriteCache = new Map();
+
+function trimSprite(image) {
+  const source = document.createElement("canvas");
+  const width = source.width = image.naturalWidth;
+  const height = source.height = image.naturalHeight;
+  const ctx = source.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0);
+  let pixels;
+  try { pixels = ctx.getImageData(0, 0, width, height).data; } catch { return image; }
+  let left = width, right = -1, top = height, bottom = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (pixels[(y*width+x)*4+3] <= 12) continue;
+    left = Math.min(left,x); right = Math.max(right,x);
+    top = Math.min(top,y); bottom = Math.max(bottom,y);
+  }
+  if (right < left) return image;
+  const cropped = document.createElement("canvas");
+  cropped.width = right-left+1; cropped.height = bottom-top+1;
+  cropped.getContext("2d").drawImage(source, left, top, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
+  return cropped;
+}
+
+function prepareSprite(url) {
+  if (!url) return null;
+  if (!spriteCache.has(url)) {
+    const image = new Image(), asset = { image: null };
+    asset.ready = new Promise(resolve => {
+      image.onload = () => { asset.image = trimSprite(image); resolve(asset.image); };
+      image.onerror = () => resolve(null);
+      image.src = url;
+    });
+    spriteCache.set(url, asset);
+  }
+  return spriteCache.get(url);
+}
+
+function deploymentProjection(scene, cell) {
+  const point = scene.cellScreen(cell, .02);
+  const neighbor = scene.cellScreen({ ...cell, col: cell.col === 0 ? 1 : cell.col-1 }, .02);
+  const rise = scene.cellScreen(cell, 1.02);
+  return { point, radius: Math.max(12, Math.min(76, Math.abs(point.x-neighbor.x)*.55)), pixelsPerLift: Math.max(1, Math.abs(point.y-rise.y)) };
+}
 
 function canvasLayer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -27,7 +70,7 @@ function canvasLayer(canvas) {
 
 export function createDeploymentEffects(canvas, spritePath) {
   const layer = canvasLayer(canvas);
-  const events = new Map(), images = new Map();
+  const events = new Map();
   let id = DEFAULT_DEPLOYMENT;
 
   function clear() {
@@ -35,46 +78,43 @@ export function createDeploymentEffects(canvas, spritePath) {
     if (!canvas.hidden) { layer.clear(); canvas.hidden = true; }
   }
 
-  function spriteFor(unit) {
-    const source = spritePath(unit);
-    if (!source) return null;
-    if (!images.has(source)) {
-      const sprite = new Image();
-      sprite.src = source;
-      images.set(source, sprite);
-    }
-    return images.get(source);
-  }
-
   const sameCell = (unit, event) => unit?.col === event.cell.col && unit?.row === event.cell.row;
-  const progress = (event, now) => clamp((now-event.started)/DEPLOYMENT_STYLES[id].duration);
+  const progress = (event, now) => clamp((now-(event.started ??= now))/DEPLOYMENT_STYLES[id].duration);
 
   return {
     begin(style) { clear(); id = normalizeDeployment(style); },
     clear,
     cancel(uid) { events.delete(uid); },
-    observe(previous, next, now, onOwnBoard) {
+    observe(previous, next, onOwnBoard) {
+      // Preload held Pokémon so the Prism silhouettes are ready for the first frame of an arrival.
+      if (id === "prism" && next.phase === "Preparation" && onOwnBoard && !reducedMotion.matches) {
+        for (const unit of next.you.units) if (unit.col === null) prepareSprite(spritePath(unit));
+      }
       if (id === DEFAULT_DEPLOYMENT || reducedMotion.matches || !onOwnBoard ||
           previous?.phase !== "Preparation" || next.phase !== "Preparation" || previous.round !== next.round) {
-        clear(); return;
+        clear(); return false;
       }
       const before = new Map(previous.you.units.map(unit => [unit.uid, unit]));
       const after = new Map(next.you.units.map(unit => [unit.uid, unit]));
       const bench = previous.you.units.filter(unit => unit.col === null);
       for (const [uid, event] of events) if (!sameCell(after.get(uid), event)) events.delete(uid);
+      let deployed = false;
       for (const unit of after.values()) {
         if (unit.col === null || before.get(unit.uid)?.col !== null) continue;
         const slot = bench.findIndex(entry => entry.uid === unit.uid);
-        events.set(unit.uid, { started: now, cell: { col: unit.col, row: unit.row }, slot, sprite: id === "prism" ? spriteFor(unit) : null });
+        events.set(unit.uid, { cell: { col: unit.col, row: unit.row }, slot, sprite: id === "prism" ? prepareSprite(spritePath(unit)) : null });
+        deployed = true;
       }
+      return deployed;
     },
-    presentation(uid, now) {
+    presentation(uid, scene, now) {
       const event = events.get(uid);
       if (!event) return null;
       const t = progress(event, now);
       if (t >= 1) return null;
-      const style = DEPLOYMENT_STYLES[id];
-      return { hide: t < style.reveal, pose: id === "embers" ? landingPose(t) : null };
+      const pose = deploymentPose(id, t);
+      const { radius, pixelsPerLift } = deploymentProjection(scene, event.cell);
+      return { ...pose, height: pose.rise*radius/pixelsPerLift };
     },
     draw(scene, now) {
       if (reducedMotion.matches) { clear(); return; }
@@ -82,13 +122,12 @@ export function createDeploymentEffects(canvas, spritePath) {
       if (!events.size) { if (!canvas.hidden) clear(); return; }
       canvas.hidden = false;
       layer.draw(ctx => {
-        for (const event of events.values()) {
-          const cell = event.cell, point = scene.cellScreen(cell, .02);
-          const neighbor = scene.cellScreen({ ...cell, col: cell.col === 0 ? 1 : cell.col-1 }, .02);
+        for (const [uid, event] of events) {
+          const cell = event.cell, { point, radius, pixelsPerLift } = deploymentProjection(scene, cell);
           const origin = scene.cellScreen({ bench: event.slot }, .18);
-          const radius = Math.max(12, Math.min(76, Math.abs(point.x-neighbor.x)*.51));
-          const spriteHeight = Math.abs(point.y-scene.cellScreen(cell, 1.9).y);
-          paintDeployment(ctx, id, progress(event, now), { point, origin, radius, sprite: event.sprite, spriteHeight });
+          const visual = scene.units.get("u"+uid);
+          const spriteHeight = Math.max(radius, pixelsPerLift*((visual?.hudRise ?? 2.05)-.15));
+          paintDeployment(ctx, id, progress(event, now), { point, origin, radius, sprite: event.sprite?.image, spriteHeight });
         }
       });
     },
@@ -106,7 +145,7 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
   const sample = get("[data-deploy-sample]");
   let equipped = DEFAULT_DEPLOYMENT;
   try { equipped = normalizeDeployment(localStorage.getItem(STORAGE)); } catch {}
-  let viewed = equipped, frame = 0;
+  let viewed = equipped, frame = 0, replaying = false, sampleImage = null, sampleRequest = 0;
 
   sample.replaceChildren(...Object.entries(PREVIEW_UNITS).map(([id, name]) => new Option(name, id)));
   const choices = Object.entries(DEPLOYMENT_STYLES).map(([id, style]) => {
@@ -126,11 +165,12 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
 
   function stop() {
     cancelAnimationFrame(frame); frame = 0;
-    layer.clear(); canvas.style.opacity = "";
-    unit.style.transform = "";
+    layer.clear();
+    unit.style.transform = unit.style.opacity = "";
     unit.hidden = true;
     bench.hidden = !unit.naturalWidth;
-    preview.textContent = "Preview effect";
+    replaying = false;
+    preview.textContent = "Play animation";
   }
 
   function update() {
@@ -150,46 +190,52 @@ export function createDeploymentPicker(dialog, launcher, spritePath) {
     stop(); viewed = id; status.textContent = ""; update();
   }
 
-  function selectSample() {
+  async function selectSample() {
     stop();
-    const source = spritePath(sample.value);
-    if (!source) { unit.removeAttribute("src"); bench.removeAttribute("src"); bench.hidden = true; return; }
-    if (unit.getAttribute("src") !== source) {
-      bench.hidden = true;
-      unit.src = bench.src = source;
-    }
+    const request = ++sampleRequest, source = spritePath(sample.value);
+    const asset = prepareSprite(source);
+    sampleImage = null;
+    preview.disabled = true;
+    bench.hidden = true;
+    const image = await asset?.ready;
+    if (request !== sampleRequest || !dialog.open) return;
+    sampleImage = image;
+    preview.disabled = false;
+    if (!sampleImage) { unit.removeAttribute("src"); bench.removeAttribute("src"); return; }
+    const visible = sampleImage instanceof HTMLCanvasElement ? sampleImage.toDataURL() : source;
+    if (unit.getAttribute("src") === visible) bench.hidden = false;
+    else unit.src = bench.src = visible;
   }
 
   preview.addEventListener("click", () => {
+    const replay = replaying;
     stop();
-    const style = DEPLOYMENT_STYLES[viewed], gentle = reducedMotion.matches;
-    const duration = gentle ? 1220 : (style.duration ?? 410)*1.55;
+    // The button explicitly requests the animation. The system preference still applies to automatic effects in a match.
+    const style = DEPLOYMENT_STYLES[viewed];
+    const duration = (style.duration ?? 410)*(replay ? 1.55 : 1);
     let start;
     status.textContent = "";
     bench.hidden = true;
-    preview.textContent = "Replay effect";
+    replaying = true;
+    preview.textContent = "Replay animation";
     function draw(now) {
       if (!dialog.open) { stop(); return; }
       start ??= now;
       const t = clamp((now-start)/duration);
-      const minimum = style.reveal ?? .18;
-      unit.hidden = !unit.naturalWidth || (!gentle && t < minimum);
+      unit.hidden = !unit.naturalWidth;
       if (t === 1) {
         frame = 0;
-        canvas.style.opacity = "";
-        layer.clear(); unit.style.transform = "";
+        layer.clear(); unit.style.transform = unit.style.opacity = "";
         return;
       }
       layer.draw((ctx, w, h) => {
-        const point = { x: w*.5, y: h*.65 }, origin = { x: w*.5, y: h*.91 };
-        const radius = Math.min(w*.079, h*.18, 57);
+        const point = { x: w*.5, y: h*.65 }, origin = { x: w*.31, y: h*.91 };
+        const radius = Math.min(w*.070, h*.19, 41);
         const spriteHeight = Math.min(w*.135, h*.23, 80);
-        paintDeployment(ctx, viewed, gentle ? style.still : t, { point, origin, radius, sprite: unit, spriteHeight });
-        if (gentle) canvas.style.opacity = String(Math.sin(Math.PI*t)**.65);
-        else if (viewed === "embers") {
-          const pose = landingPose(t);
-          unit.style.transform = `translateY(${-pose.height*radius*.86}px) scale(${pose.spread}, ${pose.squash})`;
-        }
+        paintDeployment(ctx, viewed, t, { point, origin, radius, sprite: sampleImage, spriteHeight });
+        const pose = deploymentPose(viewed, t);
+        unit.style.opacity = String(pose.opacity);
+        unit.style.transform = `translateY(${-pose.rise*radius}px) scale(${pose.spread}, ${pose.squash})`;
       });
       frame = requestAnimationFrame(draw);
     }

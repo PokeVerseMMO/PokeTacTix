@@ -258,12 +258,10 @@ export class Scene3D {
       v.setBars(u.hp ?? 1, u.mana ?? 0, !!u.showMana); v.setItems(u.items || []); v.selected = !!u.selected;
       v.statuses = u.statuses;
       v.deploymentPose = u.deploymentPose;
-      const airborne = Boolean(u.deploymentPose?.airborne);
-      if (u.shopArrival || v.shopArrival || airborne || v.deploymentAirborne) {
+      if (u.shopArrival || v.shopArrival) {
         v.shopArrival = Boolean(u.shopArrival);
-        v.deploymentAirborne = airborne;
         v.body.visible = !v.shopArrival;
-        v.ui.visible = !v.shopArrival && !airborne && !v.dead;
+        v.ui.visible = !v.shopArrival && !v.dead;
         if (v.icons) v.icons.visible = v.ui.visible;
       }
       v.root.visible = !u.hidden && !(v.dead && v.deathT > 0.6);
@@ -503,12 +501,22 @@ export class Scene3D {
     this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt, arenaVisible); this.fx.update(dt);
     if (this.useTerraceCamera) this.cameraUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     for (const v of this.units.values()) {
+      if (v.deploymentPose) v.pop = 0;
       v.update(dt, this.t, this.cameraUp);
       const pose = v.deploymentPose;
       if (pose) {
         v.body.position.y += pose.height;
         v.body.scale.x *= pose.spread;
         v.body.scale.y *= pose.squash;
+        v.body.scale.z *= pose.spread;
+      }
+      if (pose || v.deploymentAnimated) {
+        v.deploymentAnimated = Boolean(pose);
+        const opacity = pose?.opacity ?? 1;
+        if (v.sprMat) v.sprMat.opacity = opacity;
+        else v.body.visible = !v.shopArrival && opacity > .04;
+        v.ui.visible = !v.dead && !v.shopArrival && !pose?.airborne && opacity >= .6 && !v.srcTex?.userData.loading;
+        if (v.icons) v.icons.visible = v.ui.visible;
       }
     }
     if (this.commanderVisual) this.commanderVisual.update(dt, this.t);

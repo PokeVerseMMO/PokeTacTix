@@ -1,5 +1,5 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=9";
+import { Scene3D } from "./scene.js?v=10";
 import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
@@ -22,7 +22,7 @@ import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
 import { createArenaCall } from "./arena-call.js";
 import { createArenaSkinPicker } from "./arena-skin-picker.js";
-import { createDeploymentEffects, createDeploymentPicker } from "./deployment-effects.js";
+import { createDeploymentEffects, createDeploymentPicker } from "./deployment-effects.js?v=4";
 const $ = (id) => document.getElementById(id);
 const arenaSkinPicker = createArenaSkinPicker($("arenaSkinPicker"), $("navArenaSkins"));
 const deploymentPicker = createDeploymentPicker($("deploymentPicker"), $("navDeploymentFx"), id => artPath("sprites", id));
@@ -346,7 +346,7 @@ function onMessage(m) {
     }
     syncPhaseClock(m, now, phaseChanged);
     useLocalCosmetics(m.players, m.seat);
-    deploymentFx.observe(state, m, now, scouting === null);
+    if (deploymentFx.observe(state, m, scouting === null) && $("banner").classList.contains("round-intro")) $("banner").className = "";
     state = m;
     scene.setArenaPhase(m.phase);
     if (m.phase === "Preparation") { combat = null; Audio2.music("route101"); } else if (m.phase === "Supply") combat = null;
@@ -357,7 +357,7 @@ function onMessage(m) {
     teamLens.update(m, cardDraw.active);
     loadoutBench.update(m);
     if (m.phase === "Combat" && combat?.done && scouting === null && !duelCue.hidden) duelBanners.update(duelMatchup(combat.m));
-    if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase"); }
+    if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase", "round-intro"); }
   } else if (m.t === "avatars") {
     avatars = new Map(m.list.map((a) => [a.seat, a]));
   } else if (m.t === "combat") {
@@ -827,11 +827,12 @@ function buildList(now, cv) {
     else e.cell = u.col !== null ? { col: u.col, row: u.row } : { bench: bench.indexOf(u) };
     shopUnitVisual(e, u, now);
     if (isDrag) deploymentFx.cancel(u.uid);
-    const arrival = !isDrag && deploymentFx.presentation(u.uid, now);
+    const arrival = !isDrag && deploymentFx.presentation(u.uid, scene, now);
     if (arrival) {
       e.instant = true;
-      e.shopArrival = arrival.hide;
-      e.deploymentPose = arrival.pose;
+      e.shopArrival = e.spawnFx = false;
+      e.noPop = true;
+      e.deploymentPose = arrival;
     }
     list.push(e);
   }

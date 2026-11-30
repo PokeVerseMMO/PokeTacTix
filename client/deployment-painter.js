@@ -116,45 +116,61 @@ function trace(g, points, closed = false) {
   if (closed) g.closePath();
 }
 
-function petals(g,t,radius) {
-  const arrival = ease(t/.21), fade = 1 - ease((t-.62)/.38);
-  g.save();
-  g.globalAlpha = arrival*fade*.82;
-  bloom(g,radius*.86,'#ffa9c99e');
-  for (let i=0; i<2; i++) {
-    const arc = radius*(.63+i*.17), start = 3.2*t+i*Math.PI;
-    g.strokeStyle = i === 0 ? '#fcd4edb0' : '#f6adc4b8';
-    g.lineWidth = i === 0 ? 1.4 : .9;
-    g.beginPath(); g.ellipse(0,0,arc,arc*.44,0,start,start+1.87); g.stroke();
+const blossomColors = [
+  ['#fff3f9', '#f6bfd3', '#c56d92'], ['#ffe8f2', '#efa5c5', '#bf638e'],
+  ['#fff2e8', '#f7cac9', '#cd8997'], ['#ffeaf6', '#dca2ca', '#ae6796'],
+];
+
+function blossomPetal(g, size, [rim, face, base]) {
+  g.beginPath(); g.moveTo(.05*size,.98*size);
+  g.bezierCurveTo(-.61*size,.71*size,-.96*size,-.06*size,-.69*size,-.67*size);
+  g.bezierCurveTo(-.53*size,-1.03*size,-.20*size,-1.02*size,0,-.73*size);
+  g.bezierCurveTo(.23*size,-1.06*size,.58*size,-.99*size,.72*size,-.67*size);
+  g.bezierCurveTo(.98*size,-.07*size,.61*size,.69*size,.05*size,.98*size);
+  g.closePath();
+  const color = g.createLinearGradient(-.4*size,-size,.33*size,size);
+  color.addColorStop(0,rim); color.addColorStop(.52,face); color.addColorStop(1,base);
+  g.fillStyle = color; g.fill();
+  if (size >= 1.7) {
+    g.beginPath(); g.moveTo(.05*size,.67*size); g.quadraticCurveTo(-.19*size,.20*size,.02*size,-.43*size);
+    g.strokeStyle = '#97406559'; g.lineWidth = Math.max(.38,.20*size); g.stroke();
+    g.beginPath(); g.moveTo(-.51*size,-.48*size); g.quadraticCurveTo(-.37*size,-.76*size,-.20*size,-.71*size);
+    g.strokeStyle = '#fff4f4b0'; g.lineWidth = Math.max(.35,.16*size); g.stroke();
   }
-  for (let i=0; i<19; i++) {
-    const drift = clamp((t-(i%5)*.022)/.91);
-    const angle = i*2.3999+drift*5.5;
-    const orbit = radius*(.40+(i%4)*.12)*mix(1.2,.96,drift);
-    const fall = 1-ease(drift*1.28);
-    const x = Math.cos(angle)*orbit, y = Math.sin(angle)*orbit*.47-radius*fall*(.6+(i%6)*.16);
-    const size = radius*(.07+(i%4)*.016);
-    const opening = .62+.37*Math.abs(Math.cos(i*1.15+t*7.5));
-    g.save(); g.translate(x,y); g.rotate(angle + t*.9);
-    g.globalAlpha = arrival*fade*(.75+(i%3)*.12);
-    g.scale(1,opening);
-    g.beginPath(); g.moveTo(-size,0);
-    g.bezierCurveTo(-size*.25,-size*.92,size*.91,-size*.8,size,0);
-    g.bezierCurveTo(size*.66,size*.79,-size*.41,size*.53,-size,0);
-    g.fillStyle = ['#ffd6e7','#f499bb','#fff0e3','#e98fb3'][i%4]; g.fill();
-    g.strokeStyle = '#b955845b'; g.lineWidth = .65; line(g,-size*.5,0,size*.48,-size*.06);
+}
+
+function petals(g,t,radius) {
+  g.save();
+  g.globalAlpha = Math.sin(Math.PI*clamp(t/.44))*.60;
+  bloom(g,radius*.76,'#ffd1e48c');
+  for (let i=0; i<32; i++) {
+    const wave = Math.floor(i/6), strand = i%6;
+    const life = (t-wave*.061-strand*.009)/.66;
+    if (life <= 0 || life >= 1) continue;
+    const angle = strand*Math.PI/3+wave*.29+life*10.8;
+    const depth = Math.sin(angle);
+    const orbit = radius*(.37+.39*ease(life/.66)+(i%4)*.053);
+    const lift = radius*life**1.17*(1.64+(i%5)*.16);
+    const x = Math.cos(angle)*orbit, y = depth*orbit*.34-lift;
+    const size = Math.max(1.2,radius*(.045+(i%5)*.007))*mix(.86,1.07,(depth+1)/2);
+    const open = .57+.43*Math.abs(Math.cos(life*11+i*.76));
+    const opacity = ease(life/.12)*(1-clamp((life-.68)/.32))*(1-clamp((t-.92)/.08));
+    g.save(); g.translate(x,y); g.rotate(angle+life*.85+i*.38);
+    g.globalAlpha = opacity*mix(.63,.99,(depth+1)/2);
+    g.scale(open,1);
+    blossomPetal(g,size,blossomColors[i%blossomColors.length]);
     g.restore();
   }
   g.restore();
 }
 
 const refractionColors = [['#a9f6ff','#4bb8e0'], ['#f4d0ff','#ac77ec']];
-const refractionSprites = new Map();
+const refractionSprites = new WeakMap();
 
 function makeReflections(sprite) {
   return refractionColors.map(([light,dark]) => {
     const image = document.createElement('canvas');
-    image.width = sprite.naturalWidth; image.height = sprite.naturalHeight;
+    image.width = sprite.width; image.height = sprite.height;
     const tint = image.getContext('2d');
     tint.drawImage(sprite,0,0);
     const gradient = tint.createLinearGradient(0,0,image.width,image.height);
@@ -170,12 +186,12 @@ function prism(g,t,radius,_origin,sprite,height) {
   const fade = 1-ease((t-.53)/.47), glow = ease(t/.24)*fade;
   g.save(); g.globalAlpha = glow*.76;
   bloom(g,radius*.9,'#ae8bfab3');
-  if (sprite?.complete && sprite.naturalWidth) {
-    if (!refractionSprites.has(sprite.src)) refractionSprites.set(sprite.src, makeReflections(sprite));
-    const width = height*sprite.naturalWidth/sprite.naturalHeight;
+  if (sprite?.width && sprite.height) {
+    if (!refractionSprites.has(sprite)) refractionSprites.set(sprite, makeReflections(sprite));
+    const width = height*sprite.width/sprite.height;
     g.imageSmoothingEnabled = false;
     g.globalAlpha = ease(t/.14)*(1-ease((t-.40)/.17))*.76;
-    for (const [i, image] of refractionSprites.get(sprite.src).entries()) {
+    for (const [i, image] of refractionSprites.get(sprite).entries()) {
       const side = i === 0 ? -1 : 1, spread = radius*(1-gather);
       const dx = side*spread*.92, dy = -spread*(i === 0 ? .28 : .13);
       g.shadowColor = refractionColors[i][0]; g.shadowBlur = radius*.14;
@@ -293,26 +309,33 @@ export const DEFAULT_DEPLOYMENT = "classic";
 
 export const DEPLOYMENT_STYLES = Object.freeze({
   classic: { name: "Classic", description: "The standard bench-to-board placement." },
-  release: { name: "Apricorn Release", description: "A Poké Ball arcs onto the hex and springs open.", draw: release, duration: 1070, reveal: .39, still: .39 },
-  crest: { name: "Crestfall", description: "A champagne-gold league seal lights up beneath the Pokémon.", draw: crest, duration: 980, reveal: .30, still: .45 },
-  ripples: { name: "Moonwake Ripple", description: "Blue ripples and droplets spread across the hex.", draw: ripples, duration: 1100, reveal: .27, still: .51 },
-  petals: { name: "Petal Vortex", description: "Blossom petals spiral around the Pokémon as it arrives.", draw: petals, duration: 1220, reveal: .36, still: .48 },
-  prism: { name: "Prism Refraction", description: "Cyan and violet reflections converge and scatter into shards of light.", draw: prism, duration: 1190, reveal: .36, still: .34 },
-  embers: { name: "Emberglass Landing", description: "The Pokémon drops onto the hex, sending cracks and sparks across the floor.", draw: emberglass, duration: 1200, reveal: 0, still: .56 },
-  stars: { name: "Constellation Drop", description: "A falling star traces a constellation at the Pokémon’s feet.", draw: starlight, duration: 1200, reveal: .36, still: .58 },
+  release: { name: "Apricorn Release", description: "A Poké Ball arcs onto the hex and springs open.", draw: release, duration: 1070, reveal: .39 },
+  crest: { name: "Crestfall", description: "A champagne-gold league seal lights up beneath the Pokémon.", draw: crest, duration: 980, reveal: .30 },
+  ripples: { name: "Moonwake Ripple", description: "Blue ripples and droplets spread across the hex.", draw: ripples, duration: 1100, reveal: .27 },
+  petals: { name: "Petal Vortex", description: "Cherry blossom petals spiral upward from the hex around the arriving Pokémon.", draw: petals, duration: 1380, reveal: .36 },
+  prism: { name: "Prism Refraction", description: "Cyan and violet reflections converge and scatter into shards of light.", draw: prism, duration: 1190, reveal: .36 },
+  embers: { name: "Emberglass Landing", description: "The Pokémon drops onto the hex, sending cracks and sparks across the floor.", draw: emberglass, duration: 1200, reveal: 0 },
+  stars: { name: "Constellation Drop", description: "A falling star traces a constellation at the Pokémon’s feet.", draw: starlight, duration: 1200, reveal: .36 },
 });
 
 export const normalizeDeployment = id => Object.hasOwn(DEPLOYMENT_STYLES, id) ? id : DEFAULT_DEPLOYMENT;
 
-export function landingPose(t) {
+export function deploymentPose(id, t) {
+  if (id !== "embers") {
+    const reveal = DEPLOYMENT_STYLES[id].reveal ?? .18;
+    const appear = ease((t-reveal)/.20);
+    const scale = .85+.15*appear;
+    return { rise: -.16*(1-appear), spread: scale, squash: scale, opacity: appear, airborne: false };
+  }
   const descent = clamp(t/emberImpact);
   const contact = t-emberImpact;
   const squash = contact < 0 ? 0 : 1-ease(contact/.15);
   const recoil = Math.sin(Math.PI*clamp((contact-.025)/.18));
   return {
-    height: 1.6*(1-descent**2)+.11*recoil,
+    rise: 1.56*(1-descent**2)+.1*recoil,
     spread: 1+.12*squash,
     squash: 1-.17*squash+.05*recoil,
+    opacity: ease(t/.14),
     airborne: contact < 0,
   };
 }
