@@ -1,9 +1,10 @@
 // 3D battlefield: renderer, fixed camera, hex tiles, unit visuals, picking and effects. No gameplay logic lives here.
 import * as THREE from "./vendor/three.module.min.js";
 import { buildArena, boardXZ, benchXZ, BENCH_TOP, COLS, ROWS, BENCH, R } from "./arena.js";
-import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js";
+import { buildVerdantTerrace, frameTerrace, loadTerraceArt, terraceTarget } from "./verdant-terrace.js?v=2";
 import { DEFAULT_ARENA_SKIN, normalizeArenaSkin } from "./arena-skin-catalog.js";
-import { buildArenaSkin, loadArenaSkinArt, skinCameraTarget } from "./arena-skin-scene.js";
+import { buildArenaSkin, loadArenaSkinArt, skinCameraTarget } from "./arena-skin-scene.js?v=3";
+import { createBenchMotion } from "./bench-motion.js?v=2";
 import { UnitVisual, Effects, uiTex, measureSprite } from "./units.js?v=2";
 import { CombatFeedback } from "./combat-feedback.js?v=2";
 import { styleOf, artPath, ART } from "./art.js";
@@ -88,6 +89,7 @@ export class Scene3D {
     this.defaultArena = terraceArt ? buildVerdantTerrace(this.scene, q, terraceArt) : buildArena(this.scene, q);
     this.arena = this.defaultArena;
     this.defaultArenaNodes = [...this.scene.children];
+    this.benchMotion = createBenchMotion(this.scene);
     this.defaultBackground = this.scene.background;
     this.defaultFog = this.scene.fog;
     this.terraceAvailable = Boolean(terraceArt);
@@ -109,9 +111,9 @@ export class Scene3D {
     let selected = id;
     if (id !== DEFAULT_ARENA_SKIN) {
       try {
-        const texture = await loadArenaSkinArt(id);
+        const art = await loadArenaSkinArt(id);
         this.skinArena ??= buildArenaSkin(this.scene, QUALITY[this.qname]);
-        this.skinArena.select(id, texture);
+        this.skinArena.select(id, art);
       } catch (error) {
         console.warn("Arena artwork is unavailable. Using the default arena.", error);
         selected = DEFAULT_ARENA_SKIN;
@@ -257,6 +259,7 @@ export class Scene3D {
       }
       v.setBars(u.hp ?? 1, u.mana ?? 0, !!u.showMana); v.setItems(u.items || []); v.selected = !!u.selected;
       v.statuses = u.statuses;
+      v.deploymentPose = u.deploymentPose;
       if (u.shopArrival || v.shopArrival) {
         v.shopArrival = Boolean(u.shopArrival);
         v.body.visible = !v.shopArrival;
@@ -465,6 +468,13 @@ export class Scene3D {
     return best;
   }
   cellScreen(cell, lift = 0.9) { const w = this.worldOf(cell, false); return this.screenOf(new THREE.Vector3(w.x, w.y + lift, w.z)); } // used by UI tests
+  deploymentGround() {
+    const source = this.arena.groundSource?.(this.camera);
+    if (!source) return null;
+    const view = this.canvas.getBoundingClientRect();
+    return { ...source, x: view.left + source.x * view.width, y: view.top + source.y * view.height,
+      width: source.width * view.width, height: source.height * view.height };
+  }
   screenOf(v3, r = this.canvas.getBoundingClientRect()) { const p = v3.clone().project(this.camera); return { x: r.left + (p.x * 0.5 + 0.5) * r.width, y: r.top + (-p.y * 0.5 + 0.5) * r.height }; }
   // ---- commander on the podium ----
   setCommander(id, def, fcolor) {
@@ -489,6 +499,13 @@ export class Scene3D {
   clampWalk(x, z) { const cx = -0.2, cz = 0.6, rx = 11.4, rz = 9.4, nx = (x - cx) / rx, nz = (z - cz) / rz, r = Math.hypot(nx, nz); return r > 1 ? { x: cx + nx / r * rx, z: cz + nz / r * rz } : { x, z }; }
   setInput(ix, iz, jump) { this.input = { ix, iz, jump }; }
   localPose() { const w = this.me; return w ? { x: w.x, y: w.y, z: w.z, yaw: w.yaw, mv: !!this.meV.mv } : null; }
+  localEmoteAnchor() {
+    if (this.me) {
+      const { x, y, z } = this.me;
+      return this.screenOf(new THREE.Vector3(x, y + 2.05, z));
+    }
+    return this.commanderVisual ? this.screenOf(this.commanderVisual.worldPos(3.4)) : null;
+  }
   teleportLocal(x, z, yaw) { if (this.me) { this.meV.vy = 0; this.meV.lift = 0; this.me.place(x, this.groundY(x, z), z, yaw ?? this.me.yaw); } }
   setRemote(list) { // [{key, cmd, x, z, y, yaw, mv}] trainers visible on the island being viewed
     this.remote ||= new Map(); const want = new Set(list.map((r) => r.key));
@@ -504,7 +521,25 @@ export class Scene3D {
     const dt = Math.min(0.05, elapsed); this.t += dt;
     this.arena.update(this.t, this.useTerraceCamera ? Math.min(elapsed, 1) : dt, arenaVisible); this.fx.update(dt);
     if (this.useTerraceCamera) this.cameraUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
-    for (const v of this.units.values()) v.update(dt, this.t, this.cameraUp);
+    for (const v of this.units.values()) {
+      if (v.deploymentPose) v.pop = 0;
+      v.update(dt, this.t, this.cameraUp);
+      const pose = v.deploymentPose;
+      if (pose) {
+        v.body.position.y += pose.height;
+        v.body.scale.x *= pose.spread;
+        v.body.scale.y *= pose.squash;
+        v.body.scale.z *= pose.spread;
+      }
+      if (pose || v.deploymentAnimated) {
+        v.deploymentAnimated = Boolean(pose);
+        const opacity = pose?.opacity ?? 1;
+        if (v.sprMat) v.sprMat.opacity = opacity;
+        else v.body.visible = !v.shopArrival && opacity > .04;
+        v.ui.visible = !v.dead && !v.shopArrival && !pose?.airborne && opacity >= .6 && !v.srcTex?.userData.loading;
+        if (v.icons) v.icons.visible = v.ui.visible;
+      }
+    }
     if (this.commanderVisual) this.commanderVisual.update(dt, this.t);
     if (this.me) { // local trainer: walk with the joystick/keys, jump with space
       const w = this.me, V = this.meV, inp = this.input || { ix: 0, iz: 0, jump: false }, len = Math.hypot(inp.ix, inp.iz), sp = 4.4;
@@ -517,6 +552,8 @@ export class Scene3D {
     if (this.remote) for (const r of this.remote.values()) { const w = r.walker; if (!w) continue; const t = r.tgt, k = Math.min(1, dt * 10); w.x += (t.x - w.x) * k; w.z += (t.z - w.z) * k; w.y += (t.y - w.y) * k; w.yaw = angLerp(w.yaw, t.yaw, dt * 12); w.group.position.set(w.x, w.y, w.z); w.group.rotation.y = w.yaw; w.pose(dt, !!t.mv); }
     if (this.shakeT > 0) { this.shakeT -= dt; const a = this.shakeT; this.camera.position.set(this.basePos.x + (Math.random() - 0.5) * a, this.basePos.y + (Math.random() - 0.5) * a, this.basePos.z); } else if (this.basePos) this.camera.position.copy(this.basePos);
     this.camera.lookAt(this.camLook || this.cameraTarget);
+    this.benchMotion.frame({ arenaId: this.arenaSkinId, visible: arenaVisible, camera: this.camera,
+      viewport: this.canvas, benchXZ: this.benchXZ, units: this.units, time: this.t, combat: Boolean(this.combatView) });
     this.renderer.render(this.scene, this.camera);
     if (this.combatView && this.feedback) {
       const rect = this.canvas.getBoundingClientRect();

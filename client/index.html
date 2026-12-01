@@ -2,11 +2,15 @@
 <html lang="en"><head><meta charset="utf-8"><title>PokéTactix</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="finals-cosmetics.css">
-<link rel="stylesheet" href="arena-skin-picker.css">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=17"><link rel="stylesheet" href="interface.css?v=22"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css?v=2"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css?v=2"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="team-lens.css?v=2"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
+<link rel="stylesheet" href="arena-skin-picker.css?v=2">
+<link rel="stylesheet" href="deployment-effects.css?v=2">
+<link rel="stylesheet" href="trainer-emotes.css">
+<link rel="stylesheet" href="cosmetic-shop.css">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=18"><link rel="stylesheet" href="interface.css?v=24"><link rel="stylesheet" href="finals-broadcast.css"><link rel="stylesheet" href="loadout-bench.css"><link rel="stylesheet" href="unit-inspector.css"><link rel="stylesheet" href="rival-rail.css?v=2"><link rel="stylesheet" href="ace-spotlight.css"><link rel="stylesheet" href="command-medallion.css?v=2"><link rel="stylesheet" href="spotlight-vault.css"><link rel="stylesheet" href="team-lens.css?v=2"><link rel="stylesheet" href="arena-route.css"><link rel="stylesheet" href="pavilion-stage.css"><link rel="stylesheet" href="arena-call.css"></head>
 <body>
 <canvas id="view"></canvas>
 <div id="weatherTint" aria-hidden="true"></div>
+<canvas id="deploymentCanvas" hidden aria-hidden="true"></canvas>
 <div id="numbers"></div>
 <div id="stage">
   <!-- MENU -->
@@ -39,8 +43,10 @@
     <nav class="lm-nav" aria-label="Lobby">
       <button class="on" id="navPrep" aria-current="page"><i aria-hidden="true">&#9876;</i><span>Preparation</span></button>
       <button id="navCollection" aria-haspopup="dialog" aria-controls="cmdPicker" aria-expanded="false"><i aria-hidden="true">&#10040;</i><span>Commanders</span></button>
-      <button id="navCosmetics" aria-controls="over" disabled><i aria-hidden="true">&#10022;</i><span>Cosmetics</span></button>
+      <button id="navCosmetics" type="button" aria-haspopup="dialog" aria-controls="cosmeticShop" disabled><i aria-hidden="true">&#10022;</i><span>Cosmetics</span></button>
       <button id="navArenaSkins" aria-haspopup="dialog" aria-controls="arenaSkinPicker"><i aria-hidden="true">&#9672;</i><span>Arena Skins</span></button>
+      <button id="navDeploymentFx" type="button" aria-haspopup="dialog" aria-controls="deploymentPicker" disabled><i aria-hidden="true">&#10038;</i><span>Deploy Effects</span></button>
+      <button id="navEmotes" type="button" aria-haspopup="dialog" aria-controls="trainerEmotePicker" disabled><i aria-hidden="true">&#10023;</i><span>Emotes</span></button>
       <button id="navGallery"><i aria-hidden="true">&#9638;</i><span>Gallery</span></button>
       <button id="navEncy"><i aria-hidden="true">&#9776;</i><span>Encyclopedia</span></button>
     </nav>
@@ -52,6 +58,34 @@
     <select id="difficulty" class="hidden"><option>Beginner</option><option selected>Intermediate</option><option>Hard</option></select>
     <div id="rankBox" class="hidden"></div>
     </div>
+    <dialog id="cosmeticShop" aria-labelledby="cosmeticShopTitle">
+      <header class="cosmetic-shop-header">
+        <h2 id="cosmeticShopTitle">Cosmetics</h2>
+        <div class="cosmetic-balance"><strong data-shop-balance>—</strong> League Credits</div>
+        <button type="button" data-shop-close aria-label="Close cosmetics">×</button>
+      </header>
+      <p class="cosmetic-rules" data-shop-rules></p>
+      <div class="cosmetic-shop-filters">
+        <nav data-shop-categories aria-label="Cosmetic categories"></nav>
+        <button type="button" data-shop-owned aria-pressed="false">Owned only</button>
+      </div>
+      <div class="cosmetic-shop-layout">
+        <div class="cosmetic-cards" data-shop-items role="group"></div>
+        <section class="cosmetic-detail" aria-labelledby="cosmeticItemName">
+          <h3 id="cosmeticItemName" data-shop-name></h3>
+          <p data-shop-description></p>
+          <strong data-shop-requirement></strong>
+          <div class="cosmetic-actions">
+            <button type="button" data-shop-preview>Preview</button>
+            <button type="button" data-shop-buy hidden>Buy with credits</button>
+            <button type="button" data-shop-cancel hidden>Cancel</button>
+            <button type="button" data-shop-retry hidden>Retry</button>
+          </div>
+          <p role="status" aria-atomic="true" data-shop-status></p>
+        </section>
+      </div>
+      <footer><span data-shop-matches></span></footer>
+    </dialog>
     <dialog id="cmdPicker" aria-labelledby="pavilionTitle">
       <header class="pavilion-header">
         <div><small>Viridian Club</small><h2 id="pavilionTitle">Commander Selection</h2></div>
@@ -114,22 +148,76 @@
                 <button type="button" data-arena-phase="prep" aria-pressed="true">Preparation</button>
                 <button type="button" data-arena-phase="combat" aria-pressed="false">Combat</button>
               </div>
-              <button type="button" data-arena-play>Play motion</button>
+              <button type="button" data-arena-play>Play scenery</button>
             </div>
           </div>
           <figure class="arena-skin-stage">
             <img class="arena-skin-art" alt="" hidden>
+            <img class="arena-skin-bench" alt="" hidden>
             <canvas class="arena-skin-motion" width="960" height="540" aria-hidden="true" hidden></canvas>
+            <canvas class="arena-bench-motion" width="960" height="540" aria-hidden="true" hidden></canvas>
           </figure>
           <div class="arena-skin-caption">
             <span><b>Lighting</b> <span data-arena-lighting></span></span>
             <span><b>Ambient effects</b> <span data-arena-ambient></span></span>
+            <span><b>Bench</b> <span data-arena-bench></span></span>
+            <div class="arena-bench-controls">
+              <button type="button" data-arena-bench-play>Pause bench motion</button>
+              <button type="button" data-arena-bench-land>Preview landing</button>
+            </div>
           </div>
         </section>
       </div>
       <footer class="arena-skin-footer">
         <div><small>Equipped arena</small><strong data-arena-equipped></strong><p role="status"></p></div>
         <button type="button" data-arena-equip disabled>Equip arena</button>
+      </footer>
+    </dialog>
+    <dialog id="trainerEmotePicker" aria-labelledby="trainerEmoteTitle">
+      <header class="trainer-emote-header">
+        <div><small>Viridian Club</small><h2 id="trainerEmoteTitle">Trainer Emotes</h2></div>
+        <button type="button" data-emote-close aria-label="Close trainer emotes">×</button>
+      </header>
+      <div class="trainer-emote-layout">
+        <div data-emote-choices role="group" aria-label="Emote styles"></div>
+        <section class="trainer-emote-preview" aria-label="Emote preview">
+          <div class="trainer-emote-description"><h3 data-emote-name></h3><p data-emote-summary></p></div>
+          <div class="trainer-emote-board">
+            <img data-emote-arena alt="" hidden>
+            <div class="trainer-emote-trainer" aria-hidden="true"><img data-emote-trainer alt="" hidden><span data-emote-initials></span></div>
+            <div class="trainer-emote-demo" aria-hidden="true"></div>
+          </div>
+          <div class="trainer-emote-buttons" data-emote-preview role="group" aria-label="Play a preview reaction"></div>
+          <span class="trainer-emote-live" data-emote-preview-announcement role="status"></span>
+        </section>
+      </div>
+      <footer class="trainer-emote-footer">
+        <div><small>Equipped style</small><strong data-emote-equipped></strong><p data-emote-status role="status"></p></div>
+        <button type="button" data-emote-equip disabled>Equip style</button>
+      </footer>
+    </dialog>
+    <dialog id="deploymentPicker" aria-labelledby="deploymentTitle">
+      <header class="deploy-picker-head">
+        <div><small>Viridian Club</small><h2 id="deploymentTitle">Deployment Effects</h2></div>
+        <button type="button" data-deploy-close aria-label="Close deployment effects">×</button>
+      </header>
+      <div class="deploy-picker-body">
+        <div data-deploy-choices role="group" aria-label="Deployment effects"></div>
+        <section class="deploy-picker-preview" aria-label="Deployment preview">
+          <div><h3 data-deploy-name></h3><p data-deploy-description></p></div>
+          <div class="deploy-picker-stage" aria-hidden="true">
+            <img data-deploy-arena alt=""><img data-deploy-bench-unit alt="" hidden><img data-deploy-unit alt="" hidden>
+            <canvas></canvas>
+          </div>
+          <div class="deploy-picker-controls">
+            <label>Pokémon <select data-deploy-sample></select></label>
+            <button type="button" data-deploy-play>Play animation</button>
+          </div>
+        </section>
+      </div>
+      <footer class="deploy-picker-foot">
+        <div><small>Equipped effect</small><strong data-deploy-equipped></strong><p data-deploy-status role="status"></p></div>
+        <button type="button" data-deploy-equip disabled>Equip effect</button>
       </footer>
     </dialog>
   </section>
@@ -208,9 +296,9 @@
       <button data-tool="synergies" class="tb-btn on" title="Synergies" aria-controls="synergies" aria-expanded="true"><img src="art/ui/toolbar/synergies.png" alt="Synergies"></button>
       <button data-tool="damage" class="tb-btn" title="Combat stats" aria-controls="dmgPanel" aria-expanded="false"><img src="art/ui/toolbar/damage.png" alt="Damage"></button>
       <button data-tool="equipment" class="tb-btn" title="Equipment" aria-controls="bagPanel" aria-expanded="false"><img src="art/ui/toolbar/equipment.png" alt="Equipment"></button>
-      <button data-tool="emotes" class="tb-btn" title="Emotes"><img src="art/ui/toolbar/emotes.png" alt="Emotes"></button>
+      <button data-tool="emotes" class="tb-btn" title="Emotes" aria-controls="emoteMenu" aria-expanded="false"><img src="art/ui/toolbar/emotes.png" alt="Emotes"></button>
       <button data-tool="statistics" class="tb-btn on" title="Standings" aria-controls="standings2" aria-expanded="true"><img src="art/ui/toolbar/statistics.png" alt="Standings"></button>
-      <div id="emoteMenu" class="hidden"><button>😀</button><button>👍</button><button>😢</button><button>🔥</button><button>❤️</button></div>
+      <div id="emoteMenu" hidden role="group" aria-label="Trainer reactions"><strong data-match-emote-style></strong><div class="trainer-emote-buttons" data-match-emote-buttons></div></div>
     </div>
     <section id="synergies" aria-labelledby="synergyHeading">
       <header class="synergy-heading"><h2 id="synergyHeading">Synergies</h2><span id="synActive">0 active</span></header>
@@ -218,7 +306,8 @@
       <div class="synergy-group" hidden><h3>Roles</h3><div class="sgrid" id="roleGrid"></div></div>
       <p id="synEmpty">Deploy Pokémon to activate bonuses.</p>
     </section>
-    <div id="emoteBubble" class="hidden"></div>
+    <div id="emoteBubble" hidden aria-hidden="true"></div>
+    <span id="emoteAnnouncement" class="trainer-emote-live" role="status"></span>
     <section id="synDetail" class="hidden" aria-labelledby="synDetailTitle"></section>
     <button id="teamLensPending" class="hidden" type="button" aria-controls="teamLens" aria-expanded="false">Rewards</button>
     <section id="teamLens" class="hidden" role="dialog" aria-modal="true" aria-labelledby="teamLensTitle">
@@ -576,6 +665,7 @@
     <h2>Settings</h2>
     <div class="row"><label>Graphics <select id="quality"><option>Low</option><option>Medium</option><option selected>High</option></select></label></div>
     <div class="row"><label>Scenery motion <select id="backgroundMotion"><option value="system">Use system setting</option><option value="on">On</option><option value="off">Off</option></select></label></div>
+    <div class="row"><label>Bench motion <select id="benchMotion"><option value="on">On</option><option value="off">Off</option></select></label></div>
     <div class="row"><label>Shop animations <select id="shopMotion"><option value="system">Use system setting</option><option value="on">On</option><option value="off">Off</option></select></label></div>
     <div class="row"><label>Master <input id="volMaster" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="volMusic" type="range" min="0" max="1" step="0.05"></label><label>SFX <input id="volSfx" type="range" min="0" max="1" step="0.05"></label></div>
     <div class="row"><button id="fullscreen">Toggle fullscreen</button><button id="leave" class="alt">Leave match</button></div>
@@ -585,13 +675,16 @@
     <div class="finals-window">
       <header class="finals-header">
         <div><p>Match complete</p><h2 id="overTitle" tabindex="-1"></h2></div>
-        <div id="rankResult" class="finals-rating" hidden><span></span><strong></strong><small></small></div>
+        <div class="finals-rewards">
+          <div id="rankResult" class="finals-rating" hidden><span></span><strong></strong><small></small></div>
+          <div id="cosmeticReward" role="status" hidden><strong></strong><small></small></div>
+        </div>
       </header>
       <section class="finals-loadout" aria-label="Cosmetic loadout" hidden>
         <span class="finals-avatar trainer-frame" aria-hidden="true"></span>
         <label>Portrait frame <select id="finalsFrame"></select></label>
         <label>Victory effect <select id="finalsEffect"></select></label>
-        <div class="finals-actions"><button type="button" id="finalsEquip" class="gold">Equip selections</button></div>
+        <div class="finals-actions"><button type="button" id="finalsEquip" class="gold">Equip selections</button> <button type="button" id="finalsBrowse" class="alt" hidden>View in shop</button></div>
         <span class="finals-loadout-status" role="status"></span>
       </section>
       <div class="finals-main">
@@ -633,6 +726,6 @@ addEventListener("error",function(e){show("Error: "+(e.message||"failed to load 
     <span class="draw-copy"><strong class="draw-name"></strong><span class="draw-effect"></span></span>
   </span>
 </template>
-<script type="module" src="client.js?v=29"></script>
+<script type="module" src="client.js?v=41"></script>
 <script type="module" src="blossom-background.js?v=3"></script>
 </body></html>

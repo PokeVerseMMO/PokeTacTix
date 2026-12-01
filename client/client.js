@@ -1,5 +1,5 @@
 // PokéTactix client: menu, lobby, 3D battle screen (Three.js), mockup-style HUD, drag & drop, combat replay.
-import { Scene3D } from "./scene.js?v=7";
+import { Scene3D } from "./scene.js?v=14";
 import { COLS, ROWS } from "./arena.js";
 import { initGallery, openGallery } from "./gallery.js";
 import { Audio2 } from "./audio.js";
@@ -9,7 +9,7 @@ import { createCardDraw } from "./card-draw.js";
 import { createShopShowcase } from "./shop-showcase.js?v=2";
 import { createDuelBanners } from "./duel-banners.js";
 import { createFinalsBroadcast } from "./finals-broadcast.js";
-import { createFinalsLoadout } from "./finals-loadout.js";
+import { createFinalsLoadout } from "./finals-loadout.js?v=2";
 import { setTrainerPortrait } from "./finals-cosmetics.js";
 import { createLoadoutBench } from "./loadout-bench.js";
 import { createUnitInspector } from "./unit-inspector.js";
@@ -21,13 +21,53 @@ import { createTeamLens, describeSynergyTiers } from "./team-lens.js?v=3";
 import { createArenaRoute } from "./arena-route.js";
 import { createPavilionStage } from "./pavilion-stage.js";
 import { createArenaCall } from "./arena-call.js";
-import { createArenaSkinPicker } from "./arena-skin-picker.js";
+import { createArenaSkinPicker } from "./arena-skin-picker.js?v=4";
+import { benchMotionPreference } from "./bench-motion.js?v=2";
+import { createDeploymentEffects, createDeploymentPicker } from "./deployment-effects.js?v=9";
+import { ARENA_SKINS } from "./arena-skin-catalog.js";
+import { createTrainerEmotes } from "./trainer-emotes.js?v=2";
+import { createCosmeticWallet } from "./cosmetic-wallet.js";
+import { cosmeticName, createCosmeticShop } from "./cosmetic-shop.js";
 const $ = (id) => document.getElementById(id);
-const arenaSkinPicker = createArenaSkinPicker($("arenaSkinPicker"), $("navArenaSkins"));
+const cosmeticWallet = createCosmeticWallet(() => apiBase().http);
+const openCosmeticShop = (category, id) => cosmeticShop.open(category, id);
+const arenaSkinPicker = createArenaSkinPicker($("arenaSkinPicker"), $("navArenaSkins"), cosmeticWallet, openCosmeticShop);
+const deploymentPicker = createDeploymentPicker($("deploymentPicker"), $("navDeploymentFx"), id => artPath("sprites", id), () => arenaSkinPicker.equipped, cosmeticWallet, openCosmeticShop);
+const deploymentFx = createDeploymentEffects($("deploymentCanvas"), unit => {
+  const id = unit.formArt || formId(unit);
+  return artPath("sprites", id + "_back") || artPath("sprites", id);
+});
+const trainerEmotes = createTrainerEmotes({
+  dialog: $("trainerEmotePicker"), launcher: $("navEmotes"), menu: $("emoteMenu"),
+  trigger: document.querySelector('[data-tool="emotes"]'), bubble: $("emoteBubble"), announcement: $("emoteAnnouncement"),
+  sprite: (id) => artPath("sprites", id),
+  wallet: cosmeticWallet, openShop: openCosmeticShop,
+  preview() {
+    const name = selectedCommander(), id = name.toLowerCase();
+    const trainer = artPath("trainers/podium", id) || artPath("trainers", id);
+    return { name, trainer, arena: ARENA_SKINS.jade.art };
+  },
+  anchor() {
+    const point = scene?.localEmoteAnchor();
+    return point && { x: point.x / stageScale, y: point.y / stageScale, width: innerWidth / stageScale, height: innerHeight / stageScale };
+  },
+});
 const duelCue = $("duelCue");
 const duelBanners = createDuelBanners(duelCue, $("duelAnnouncement"));
 const finalsBroadcast = createFinalsBroadcast($("over"));
-const finalsLoadout = createFinalsLoadout($("over").querySelector(".finals-loadout"), finalsBroadcast.updatePreview);
+const finalsLoadout = createFinalsLoadout($("over").querySelector(".finals-loadout"), finalsBroadcast.updatePreview, cosmeticWallet, (category, id) => {
+  closeCosmetics();
+  openCosmeticShop(category, id);
+});
+const cosmeticShop = createCosmeticShop($("cosmeticShop"), $("navCosmetics"), cosmeticWallet, (category, id) => {
+  if (category === "arena") arenaSkinPicker.open(id);
+  else if (category === "deployment") deploymentPicker.open(id);
+  else if (category === "emote") trainerEmotes.open(id);
+  else openFinalsPreview(category, id);
+}, () => {
+  const commander = selectedCommander(), image = trainerAvatar(commander);
+  return { image, initials: image === "none" ? commander.slice(0, 2).toUpperCase() : "" };
+});
 let matchCosmetics = finalsLoadout.equipped;
 const COMBAT_LEAD_IN = .9;
 const qs = new URLSearchParams(location.search);
@@ -47,6 +87,24 @@ const prettyName = (id) => id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpp
 const THRESH = { Fighter: [2, 4, 6], Guardian: [2, 4, 6], Caster: [2, 4, 6], Support: [2, 4, 6], Ranger: [2, 4, 6], Assassin: [2, 4, 6], JJK: [2, 4], CSM: [2, 4], SAO: [2, 4], AOT: [2, 4], TG: [2, 4] };
 
 let stageScale = 1;
+function fitShopAboveBench() {
+  const match = $("match");
+  const benchBottom = scene?.arena.benchBottom;
+  if (benchBottom === undefined || match.classList.contains("hidden") || match.dataset.phase === "combat") {
+    match.style.removeProperty("--shop-card-reduction");
+    return;
+  }
+  const view = scene.canvas.getBoundingClientRect();
+  const shop = $("shopWrap").getBoundingClientRect();
+  const applied = parseFloat(match.style.getPropertyValue("--shop-card-reduction")) || 0;
+  // The shop is bottom-aligned, so shortening its cards lowers its top by the same amount.
+  const naturalTop = shop.top - applied * stageScale;
+  const benchEdge = view.top + benchBottom * view.height;
+  const clearance = 10;
+  const reduction = Math.max(0, Math.min(33, Math.ceil((benchEdge - naturalTop) / stageScale + clearance)));
+  match.style.setProperty("--shop-card-reduction", `${reduction}px`);
+}
+
 function fit() {
   // responsive anchors: the stage is the real window divided by one uniform scale, so edge-anchored HUD stays on its edge at any aspect ratio
   stageScale = Math.min(innerWidth / 1280, innerHeight / 720);
@@ -57,6 +115,7 @@ function fit() {
     const benchTop = scene.cellScreen({ bench: 0 }, 2.6).y;
     st.style.setProperty("--bench-clearance-top", `${Math.floor(benchTop / stageScale) - 8}px`);
   }
+  fitShopAboveBench();
   if (selUid !== null) renderInspector();
 }
 addEventListener("resize", fit);
@@ -73,6 +132,9 @@ const show = (id, { preview = false } = {}) => {
     commandMedallion.clear();
     shopShowcase.clear();
     duelBanners.clear();
+    deploymentFx.clear();
+    scene?.benchMotion.clear();
+    trainerEmotes.clear();
     $("combatWait").textContent = "";
     scene?.setWeatherFx(null);
     const tool = document.querySelector('[data-tool="equipment"]');
@@ -99,11 +161,15 @@ const show = (id, { preview = false } = {}) => {
   else {
     pavilionStage.close();
     arenaSkinPicker.close();
+    deploymentPicker.close();
+    trainerEmotes.closePicker();
+    cosmeticShop.close();
   }
   if (id === "over" && !preview) Audio2.music("victory_trainer");
   for (const screen of document.querySelectorAll(".screen")) {
     if (screen.id !== "settingsPanel") screen.classList.toggle("hidden", screen.id !== id);
   }
+  if (id === "match") fitShopAboveBench();
 };
 const apiBase = () => {
   const v = $("server").value.trim();
@@ -171,6 +237,8 @@ async function loadData() {
   await loadArtManifest(base);
   pavilionStage.setRoster(DATA.rules.commanders);
   $("navCosmetics").disabled = !DATA.rules.commanders.length;
+  $("navDeploymentFx").disabled = false;
+  $("navEmotes").disabled = false;
   initGallery({ DATA, show, defOf, emb, ric, portraitOf, roleName, prettyName, TIER_COLORS, TIER_NAME, RARITY_COLORS });
   if (!scene) {
     scene = await Scene3D.create($("view"), localStorage.quality || "High"); scene.setNumberContainer($("numbers")); document.body.classList.toggle("fixedcam", !!scene.useTerraceCamera); scene.onEvolve = (v) => { Audio2.sfx("egg_hatch", 0.9); setTimeout(() => { Audio2.jingle("evolved", 0.9); Audio2.cry(v.cryKey || v.id, 1); }, 1100); }; $("quality").value = scene.qname; fit();
@@ -189,22 +257,24 @@ function updateLobbyPortrait(cid) {
   const image = trainerAvatar(cid);
   setTrainerPortrait($("lmAvatar"), image, image === "none" ? cid.slice(0, 2).toUpperCase() : "", finalsLoadout.equipped.frame);
 }
+cosmeticWallet.subscribe(() => { if (DATA && !$("menu").classList.contains("hidden")) updateLobbyPortrait(selectedCommander()); });
 $("name").value = localStorage.name || "Player";
 $("helpBtn").onclick = () => $("helpPanel").classList.toggle("hidden");
 $("navPrep").onclick = pavilionStage.close;
 $("heroPlate").onclick = pavilionStage.open;
 $("navCollection").onclick = pavilionStage.open;
-$("navCosmetics").onclick = () => {
+function openFinalsPreview(category, id) {
   const commander = selectedCommander();
   const rivals = DATA.rules.commanders.filter(({ id }) => id !== commander).slice(0, 7);
   const standings = [
     { seat: 0, placement: 1, name: $("name").value.trim() || "Player", commander, cosmetics: finalsLoadout.equipped },
     ...rivals.map(({ id }, index) => ({ seat: index + 1, placement: index + 2, name: `Rival ${index + 1}`, commander: id })),
   ];
-  finalsLoadout.reset();
+  showCosmeticReward(null);
   show("over", { preview: true });
   finalsBroadcast.show({ seat: 0, placement: 1, standings }, { preview: true });
-};
+  finalsLoadout.preview(category, id);
+}
 $("navGallery").onclick = () => openGallery("hero"); $("sideGallery").onclick = () => openGallery("hero"); $("navEncy").onclick = () => openGallery("encyclopedia");
 $("modeBtn").onclick = () => $("modePanel").classList.toggle("hidden");
 for (const v of ["Beginner", "Intermediate", "Hard"]) { const b = document.createElement("button"); b.className = "lm-btn"; b.textContent = v; b.onclick = () => { $("difficulty").value = v; $("modeTxt").textContent = `Practice · ${v}`; $("modePanel").classList.add("hidden"); }; $("diffBtns").appendChild(b); }
@@ -216,15 +286,17 @@ let loadingArena = false;
 async function connect(mode) {
   if (loadingArena || ws && ws.readyState < WebSocket.CLOSING) return;
   if (!scene) { $("menuMsg").textContent = "Game is still loading."; return; }
-  const arena = arenaSkinPicker.equipped;
-  if (scene.arenaSkinId !== arena) {
-    loadingArena = true;
-    $("menuMsg").textContent = "Loading arena…";
-    try {
+  loadingArena = true;
+  $("menuMsg").textContent = "Connecting…";
+  try {
+    await cosmeticWallet.refresh();
+    const arena = arenaSkinPicker.equipped;
+    if (scene.arenaSkinId !== arena) {
+      $("menuMsg").textContent = "Loading arena…";
       await scene.setArenaSkin(arena);
       fit();
-    } finally { loadingArena = false; }
-  }
+    }
+  } finally { loadingArena = false; }
   scene.setArenaPhase("Preparation");
   lastMode = mode;
   localStorage.name = $("name").value; localStorage.server = $("server").value;
@@ -236,7 +308,9 @@ async function connect(mode) {
     if (ws !== socket) return;
     const commander = selectedCommander();
     matchCosmetics = finalsLoadout.equipped;
-    socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, cosmetics: matchCosmetics, difficulty: $("difficulty").value }));
+    deploymentFx.begin(deploymentPicker.equipped);
+    trainerEmotes.beginMatch();
+    socket.send(JSON.stringify({ t: "join", mode, name: $("name").value, commander, cosmetics: matchCosmetics, cosmeticToken: cosmeticWallet.token, difficulty: $("difficulty").value }));
     $("menuMsg").textContent = "";
     show(mode === "solo" ? "match" : "lobby");
     if (mode !== "solo") {
@@ -292,7 +366,7 @@ function leave() {
   show("menu");
   scene && scene.clearUnits();
 }
-$("server").addEventListener("change", loadData);
+$("server").addEventListener("change", () => { cosmeticWallet.refresh(); loadData(); });
 async function showRank() {
   const name = $("name").value.trim(); if (!name) return;
   try {
@@ -308,6 +382,9 @@ $("settings").onclick = openSettings; $("menuSettings").onclick = openSettings; 
 const shopMotion = $("shopMotion");
 shopMotion.value = ["on", "off"].includes(localStorage.shopMotion) ? localStorage.shopMotion : "system";
 shopMotion.onchange = () => { localStorage.shopMotion = shopMotion.value; };
+const benchMotion = $("benchMotion");
+benchMotion.value = benchMotionPreference.enabled ? "on" : "off";
+benchMotion.onchange = () => { benchMotionPreference.enabled = benchMotion.value === "on"; };
 $("quality").onchange = () => { localStorage.quality = $("quality").value; if (!state) location.reload(); else $("msg").textContent = "Graphics change applies when you start the next match."; };
 for (const [id, k] of [["volMaster", "master"], ["volMusic", "music"], ["volSfx", "sfx"]]) { $(id).value = Audio2.vol[k]; $(id).oninput = () => { Audio2.vol[k] = +$(id).value; Audio2.save(); Audio2.sfx("click"); }; }
 $("fullscreen").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
@@ -317,6 +394,17 @@ function useLocalCosmetics(players, seat) {
   // Older servers do not echo the loadout on the local player's entry.
   const own = players.find((player) => player.seat === seat);
   if (own && !own.cosmetics) own.cosmetics = matchCosmetics;
+}
+
+function showCosmeticReward(reward) {
+  const panel = $("cosmeticReward");
+  panel.hidden = !reward;
+  if (!reward) return;
+  panel.querySelector("strong").textContent = `+${reward.credits} League Credits`;
+  panel.querySelector("small").textContent = reward.unlocked.map(key => {
+    const [category, id] = key.split("/");
+    return `${cosmeticName(category, id)} unlocked`;
+  }).join(" · ");
 }
 
 function onMessage(m) {
@@ -337,6 +425,8 @@ function onMessage(m) {
     }
     syncPhaseClock(m, now, phaseChanged);
     useLocalCosmetics(m.players, m.seat);
+    scene.benchMotion.observe(state, m, scouting === null);
+    if (deploymentFx.observe(state, m, scouting === null) && $("banner").classList.contains("round-intro")) $("banner").className = "";
     state = m;
     scene.setArenaPhase(m.phase);
     if (m.phase === "Preparation") { combat = null; Audio2.music("route101"); } else if (m.phase === "Supply") combat = null;
@@ -347,7 +437,7 @@ function onMessage(m) {
     teamLens.update(m, cardDraw.active);
     loadoutBench.update(m);
     if (m.phase === "Combat" && combat?.done && scouting === null && !duelCue.hidden) duelBanners.update(duelMatchup(combat.m));
-    if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase"); }
+    if (m.phase === "Preparation" && m.round !== lastRound) { lastRound = m.round; banner(`Round ${m.round}`, m.npc ? (m.npc.boss ? `BOSS · ${m.npc.name}` : "Creep encounter") : "Preparation phase", "round-intro"); }
   } else if (m.t === "avatars") {
     avatars = new Map(m.list.map((a) => [a.seat, a]));
   } else if (m.t === "combat") {
@@ -356,6 +446,8 @@ function onMessage(m) {
     if (state?.phase === "Combat" && m.round === state.round) syncArenaRoute();
   } else if (m.t === "over") {
     useLocalCosmetics(m.standings, m.seat);
+    if (m.cosmeticReward) cosmeticWallet.reward(m.cosmeticReward);
+    showCosmeticReward(m.cosmeticReward);
     show("over");
     finalsBroadcast.show(m);
     lastRound = -1;
@@ -608,7 +700,12 @@ function renderMatchProgress() {
 function refreshHud() {
   if (!state) return;
   const y = state.you, live = state.phase !== "Finished" && !y.eliminated;
-  $("match").dataset.phase = state.phase.toLowerCase();
+  const match = $("match");
+  const phase = state.phase.toLowerCase();
+  if (match.dataset.phase !== phase) {
+    match.dataset.phase = phase;
+    fitShopAboveBench();
+  }
   $("round").textContent = `Round ${state.round}` + (state.npc ? (state.npc.boss ? " · Boss" : " · Wild") : "");
   $("phase").textContent = state.phase;
   $("level").textContent = y.level; $("fielded").textContent = `${y.units.filter((u) => u.col !== null).length}/${y.level}`;
@@ -815,7 +912,16 @@ function buildList(now, cv) {
     const e = { key: "u" + u.uid, id: u.id, art: formId(u), def: d, fcolor: fRGB(d.faction), stars: u.stars, items: itemList(u.items), hp: 1, mine: true, selected: u.uid === selUid, spawnFx: !fresh, noPop: fresh };
     if (isDrag) { const p = scene.groundPoint(ptr.x, ptr.y, 0.9); if (p) { e.world = { x: p.x, z: p.z, y: 0.9 }; e.instant = true; } else e.cell = { col: u.col ?? 0, row: u.row ?? 0 }; }
     else e.cell = u.col !== null ? { col: u.col, row: u.row } : { bench: bench.indexOf(u) };
-    list.push(shopUnitVisual(e, u, now));
+    shopUnitVisual(e, u, now);
+    if (isDrag) deploymentFx.cancel(u.uid);
+    const arrival = !isDrag && deploymentFx.presentation(u.uid, scene, now);
+    if (arrival) {
+      e.instant = true;
+      e.shopArrival = e.spawnFx = false;
+      e.noPop = true;
+      e.deploymentPose = arrival;
+    }
+    list.push(e);
   }
   return list;
 }
@@ -828,7 +934,7 @@ addEventListener("keydown", (e) => {
   const k = KEYMAP[e.key];
   if (k) { walkKeys[k] = 1; e.preventDefault(); }
   if (e.key === " " || e.code === "Space") {
-    if (e.target.closest?.('#shop button, #standings2 button, #scoutBar button, #scoutPanel summary, #inspector, #dmgPanel, #synergies button, #synDetail button, [data-tool="synergies"], [data-tool="damage"]')) return;
+    if (e.target.closest?.('#shop button, #standings2 button, #scoutBar button, #scoutPanel summary, #inspector, #dmgPanel, #synergies button, #synDetail button, #emoteMenu button, [data-tool="synergies"], [data-tool="damage"], [data-tool="emotes"]')) return;
     walkKeys.jump = true;
     e.preventDefault();
   }
@@ -944,6 +1050,8 @@ function loop(now) {
     commander: commandMedallion.grid,
   });
   scene.frame(Boolean(inMatch));
+  if (inMatch && scouting === null) deploymentFx.draw(scene, now);
+  if (inMatch) trainerEmotes.update();
   if (inMatch) { renderDmg(); renderCardStack(); }
   if (inMatch) {
     renderPhaseClock(now);
@@ -1056,6 +1164,7 @@ Object.defineProperty(window, "__scene", { get: () => scene });
   $("camBtn").addEventListener("click", camCycle);
   addEventListener("keydown", (e) => { if ((e.key === "c" || e.key === "C") && !e.ctrlKey && !e.metaKey && !typing(e) && state && !$("match").classList.contains("hidden")) camCycle(); }); }
 window.__ui = { send: (a) => send(a), info: () => ({ calls: scene.renderer.info.render.calls, tris: scene.renderer.info.render.triangles, geos: scene.renderer.info.memory.geometries, tex: scene.renderer.info.memory.textures }), banner, ids: () => DATA.roster.map((u) => u.id), refresh: () => refreshHud(), at: (uid) => { const v = scene.units.get("u" + uid); return v && scene.screenOf(v.worldPos(0.8)); }, cell: (c, lift) => scene.cellScreen(c, lift), get state() { return state; }, get combat() { return combat; } };
+cosmeticWallet.refresh();
 loadData().then(fit).catch((e) => { console.error(e); $("menuMsg").textContent = "Cannot reach the game server."; });
 fit();
 
@@ -1172,6 +1281,8 @@ function setScouting(seat, restoreFocus = false) {
       !$("settingsPanel").classList.contains("hidden") || document.body.classList.contains("modalpick")))) return;
   const previousSeat = scouting;
   scouting = seat;
+  deploymentFx.clear();
+  scene?.benchMotion.clear();
   selUid = hoverTip = drag = null;
   unitInspector.hideTip();
   refreshHud();
@@ -1261,11 +1372,6 @@ function renderDmg() {
     tool("statistics").setAttribute("aria-expanded", String(!$("standings2").classList.contains("hidden")));
     if (selUid !== null) renderInspector();
   };
-  tool("emotes").onclick = () => { $("emoteMenu").classList.toggle("hidden"); tool("emotes").classList.toggle("on"); };
-  for (const b of $("emoteMenu").querySelectorAll("button")) b.onclick = () => { // local-only reaction bubble above the commander (no server emote channel exists)
-    const bub = $("emoteBubble"), cv = scene && scene.commanderVisual; if (!cv) return; const p = scene.screenOf(cv.worldPos(3.4));
-    bub.textContent = b.textContent; bub.style.left = p.x / stageScale + "px"; bub.style.top = p.y / stageScale + "px"; bub.classList.remove("hidden"); bub.style.animation = "none"; void bub.offsetWidth; bub.style.animation = ""; setTimeout(() => bub.classList.add("hidden"), 2400);
-    $("emoteMenu").classList.add("hidden"); tool("emotes").classList.remove("on"); };
 }
 
 // on-screen joystick + jump button for walking the trainer

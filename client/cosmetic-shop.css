@@ -1,0 +1,100 @@
+#cosmeticShop {
+  --shop-ink: #f5eedf;
+  --shop-muted: #b8cbca;
+  --shop-mint: #b7e7ce;
+  --shop-gold: #f4d798;
+  --shop-line: #4e736a;
+  position: fixed;
+  inset: 0;
+  width: min(980px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #7fa291;
+  border-radius: 14px;
+  overflow: auto;
+  color: var(--shop-ink);
+  background: #102728;
+  box-shadow: 0 24px 70px #061114db;
+  color-scheme: dark;
+  text-align: left;
+}
+#cosmeticShop::backdrop { background: #071c1cd6; }
+#cosmeticShop [hidden] { display: none !important; }
+#cosmeticShop button:focus-visible { outline: 2px solid var(--shop-gold); outline-offset: 2px; }
+#cosmeticShop h2, #cosmeticShop h3 { margin: 0; color: var(--shop-ink); font-family: var(--ui-heading, Georgia, serif); }
+#cosmeticShop h2 { font-size: clamp(26px, 4vw, 38px); }
+#cosmeticShop h3 { font-size: 27px; line-height: 1.12; }
+.cosmetic-shop-header {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 15px 19px 10px;
+  background: linear-gradient(108deg, #244737, #152e2c 65%);
+}
+.cosmetic-balance { margin-left: auto; color: var(--shop-muted); text-align: right; font-size: 13px; }
+.cosmetic-balance strong { color: var(--shop-gold); font-size: 22px; font-variant-numeric: tabular-nums; }
+#cosmeticShop button {
+  border: 1px solid var(--shop-line);
+  border-radius: 6px;
+  color: var(--shop-ink);
+  background: #1b3837;
+}
+#cosmeticShop button:not(:disabled):hover { border-color: var(--shop-gold); }
+#cosmeticShop [data-shop-close] { width: 36px; height: 36px; padding: 0; font-size: 24px; }
+.cosmetic-rules { margin: 0; padding: 5px 19px 14px; color: var(--shop-muted); background: #172e2c; font-size: 13px; }
+.cosmetic-shop-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 11px 19px; border-block: 1px solid var(--shop-line); }
+.cosmetic-shop-filters nav { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; }
+.cosmetic-shop-filters button { min-height: 35px; padding: 6px 10px; font-size: 13px; }
+#cosmeticShop button[aria-pressed="true"] { border-color: var(--shop-gold); background: #2c493e; }
+.cosmetic-shop-layout { display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(205px, 1fr); }
+.cosmetic-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-content: start; padding: 16px 19px; }
+#cosmeticShop .cosmetic-card {
+  display: grid;
+  grid-template-rows: 68px minmax(2.2em, auto) auto;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+  padding: 8px;
+  text-align: center;
+}
+.cosmetic-card strong { align-content: center; font-size: 13px; line-height: 1.15; }
+.cosmetic-card small { color: var(--shop-mint); font-size: 11px; }
+.cosmetic-card-art {
+  display: grid;
+  width: 100%;
+  height: 68px;
+  place-items: center;
+  overflow: hidden;
+  color: var(--shop-gold);
+  background: radial-gradient(ellipse, #454063, #1f2334 68%);
+  border-radius: 4px;
+  font-family: Georgia, serif;
+  font-size: 35px;
+}
+.cosmetic-card-art i { scale: 2.1; }
+.cosmetic-card-art img { width: 100%; height: 100%; object-fit: cover; }
+.cosmetic-card-art.trainer-frame { width: 62px; height: 62px; margin: auto; overflow: visible; font-size: 16px; background-position: center; background-size: cover; }
+.cosmetic-card-art[data-style="waltz"] { color: #ffd1dc; background: radial-gradient(ellipse, #784963, #2c2539 72%); }
+.cosmetic-card-art[data-style="prism"] { color: #e3d2ff; background-color: #3d3c6d; }
+.cosmetic-card-art[data-style="ascension"] { color: #ffd0a2; background: radial-gradient(ellipse, #855139, #38262b 72%); }
+.cosmetic-card-art[data-style="veil"] { color: #cffbeb; background: radial-gradient(ellipse, #46766c, #223331 72%); }
+.cosmetic-card-art[data-style="oath"] { color: #fbf3d8; background: radial-gradient(ellipse, #4c4d8a, #252639 72%); }
+.cosmetic-detail { display: grid; align-content: start; gap: 11px; padding: 17px 19px; border-left: 1px solid var(--shop-line); background: linear-gradient(#203b39, #162e30); }
+.cosmetic-detail p { margin: 0; color: var(--shop-muted); font-size: 14px; line-height: 1.4; }
+.cosmetic-detail strong, .cosmetic-detail [role="status"] { color: var(--shop-gold); }
+.cosmetic-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cosmetic-actions button { min-height: 35px; padding: 7px 10px; }
+#cosmeticShop [data-shop-buy] { color: #292416; border-color: #f6dfa6; background: #f4d798; }
+#cosmeticShop button:disabled { opacity: .55; }
+#cosmeticShop footer { padding: 9px 19px; border-top: 1px solid var(--shop-line); color: var(--shop-muted); font-size: 12px; }
+.finals-rewards { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+#cosmeticReward { max-width: 220px; padding: 7px 10px; border: 1px solid #b18b7d; border-radius: 5px; color: var(--finals-gold); background: #281d36; }
+#cosmeticReward small { display: block; color: var(--finals-muted); }
+#cosmeticReward small:empty { display: none; }
+@media (max-width: 675px) {
+  .cosmetic-shop-layout { grid-template-columns: 1fr; }
+  .cosmetic-cards { grid-template-columns: repeat(auto-fit, minmax(101px, 1fr)); padding: 11px; }
+  .cosmetic-detail { position: sticky; bottom: 0; border-left: 0; border-top: 1px solid var(--shop-line); }
+}

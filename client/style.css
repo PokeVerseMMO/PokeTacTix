@@ -155,10 +155,6 @@ img{-webkit-user-drag:none;pointer-events:none}
 .tb-btn img{width:100%;height:100%;object-fit:contain;display:block}
 .tb-btn:hover{transform:scale(1.08);filter:brightness(1.15)}.tb-btn:active{transform:scale(.94)}
 .tb-btn.on{filter:none}.tb-btn.on::after{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px #ffd978,0 0 12px #ffd978;pointer-events:none}
-#emoteMenu{position:absolute;left:78px;top:196px;display:flex;gap:4px;padding:6px 8px;border-radius:14px;background:#0b1230;box-shadow:0 0 0 2px #e0b858;z-index:5}
-#emoteMenu button{font-size:24px;background:none;border:none;cursor:pointer;padding:2px 4px;transition:transform .1s}#emoteMenu button:hover{transform:scale(1.25)}
-#emoteBubble{position:absolute;font-size:38px;padding:4px 12px;border-radius:18px;background:#fffffff0;box-shadow:0 4px 10px #0007;transform:translate(-50%,-100%);pointer-events:none;animation:ebub 2.4s forwards}
-@keyframes ebub{0%{opacity:0;margin-top:10px}10%{opacity:1;margin-top:0}85%{opacity:1}100%{opacity:0;margin-top:-14px}}
 .emb.tb{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8 0,var(--tc) 55%,#0006 100%);border:2px solid #f0c660;color:#fff;font:700 12px sans-serif;text-shadow:0 1px 2px #000;background-size:auto!important}
 
 /* tier colours: 1 white, 2 green, 3 blue, 4 purple, 5 gold */

@@ -482,7 +482,6 @@
 #toolbar .tb-btn { width: 42px; height: 42px; border-radius: 4px; filter: saturate(.72) brightness(.92); }
 #toolbar .tb-btn:is(:hover,:focus-visible,.on) { filter: none; background: #ffbd961a; }
 #toolbar .tb-btn.on::after { inset: 1px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); }
-#emoteMenu { left: 60px; }
 
 #match {
   --synergy-left: 78px;
@@ -668,6 +667,7 @@
 
 #trayLeft, #trayRight { padding-bottom: 4px; gap: 6px; }
 #shopWrap {
+  --shop-card-height: calc(123px - var(--shop-card-reduction, 0px));
   padding: 5px 7px 7px;
   border: 1px solid #8d6985;
   border-image: none;
@@ -691,10 +691,10 @@
 #shopReceipt[data-upgrade] { color: #ffda93; font-weight: 750; }
 #shopBenchCount { padding-left: 9px; border-left: 1px solid #6b506d; color: #ddcde5; font-size: 11px; font-variant-numeric: tabular-nums; }
 
-#shop { grid-template-columns: repeat(5, 137px); height: 123px; margin: 0; gap: 6px; }
+#shop { grid-template-columns: repeat(5, 137px); height: var(--shop-card-height); margin: 0; gap: 6px; }
 #shop .card {
   width: 137px;
-  height: 123px;
+  height: var(--shop-card-height);
   margin: 0;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--tc, #b491b3) 23%, #735378);
@@ -865,7 +865,7 @@ body:is(.scouting,.carding) #shopEffects { visibility: hidden; }
 #match[data-phase="combat"] #tray { height: 128px; }
 #match[data-phase="combat"] .shop-heading { height: 18px; margin-bottom: 3px; }
 #match[data-phase="combat"] .shop-heading h2 { font-size: 17px; }
-#match[data-phase="combat"] #shop, #match[data-phase="combat"] #shop .card { height: 90px; }
+#match[data-phase="combat"] #shopWrap { --shop-card-height: 90px; }
 #match[data-phase="combat"] #shop .card .emb, #match[data-phase="combat"] #shop .card .ric { width: 16px; height: 16px; }
 #match[data-phase="combat"] #shop .card .pic { top: 11px; bottom: 24px; }
 #match[data-phase="combat"] #msg { bottom: 145px; }

@@ -6,7 +6,7 @@ EV="${ELECTRON_VERSION:-45.4.1}"
 rm -rf dist && mkdir -p dist/app
 npx esbuild server/server.ts --bundle --platform=node --format=cjs --outfile=dist/app/server.cjs --log-level=warning
 cp -r client data dist/app/
-cp electron/main.cjs dist/app/main.cjs
+cp electron/main.cjs electron/preload.cjs dist/app/
 echo '{"name":"poketactix","version":"0.1.0","main":"main.cjs"}' > dist/app/package.json
 mkdir -p cache
 ZIP="cache/electron-v$EV-win32-x64.zip"

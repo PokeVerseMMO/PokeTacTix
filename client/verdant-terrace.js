@@ -39,6 +39,23 @@ function terraceBench(i) {
   return { x, z: 8.45 };
 }
 
+export function terraceBenchPreview(width, height) {
+  const camera = new THREE.PerspectiveCamera();
+  frameTerrace(camera, WIDTH / HEIGHT);
+  const cover = Math.max(width / ART_WIDTH, height / ART_HEIGHT);
+  const projectSeat = index => {
+    const { x, z } = terraceBench(index);
+    return new THREE.Vector3(x, BENCH_TOP + .03, z).project(camera);
+  };
+  const first = projectSeat(0);
+  const next = projectSeat(1);
+  return {
+    firstX: (width - ART_WIDTH * cover) / 2 + ((first.x + 1) * WIDTH / 2 + INSET_X) * cover,
+    y: (height - ART_HEIGHT * cover) / 2 + ((1 - first.y) * HEIGHT / 2 + INSET_Y) * cover,
+    spacing: (next.x - first.x) * WIDTH * cover / 2,
+  };
+}
+
 function terraceGeometry() {
   const camera = new THREE.PerspectiveCamera();
   frameTerrace(camera, WIDTH / HEIGHT);
@@ -170,6 +187,13 @@ export function buildVerdantTerrace(scene, quality, texture) {
   root.add(drift);
   return {
     podium, benchXZ: terraceBench, opponentBenchTop: 0, opponentReserveScale: 0.78,
+    groundSource(camera) {
+      const corners = plate.geometry.getAttribute("position");
+      const topLeft = new THREE.Vector3().fromBufferAttribute(corners, 0).project(camera);
+      const bottomRight = new THREE.Vector3().fromBufferAttribute(corners, 3).project(camera);
+      return { image: texture.image, x: (topLeft.x + 1) / 2, y: (1 - topLeft.y) / 2,
+        width: (bottomRight.x - topLeft.x) / 2, height: (topLeft.y - bottomRight.y) / 2 };
+    },
     update(_time, dt) {
       drift.visible = sceneryMotion.enabled;
       if (drift.visible) clock.value += dt;

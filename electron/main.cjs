@@ -1,6 +1,6 @@
 // Desktop shell: checks the "updates" branch of the GitHub repo for a newer game bundle (server + client + data),
 // downloads only the files that changed, then starts the game server inside the app and opens the client.
-const { app, BrowserWindow, Menu } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
@@ -56,14 +56,31 @@ async function resolveRoot(win) {
   fs.writeFileSync(path.join(cur, "version.json"), JSON.stringify(manifest));
   return complete(cur) ? cur : bundled;
 }
+
+let server, cosmeticIdentity;
+ipcMain.handle("cosmetic-wallet-token", (event, base) => {
+  const local = `http://localhost:${server?.port}`;
+  if (!server || !event.senderFrame?.url.startsWith(`${local}/`) || typeof base !== "string") throw new Error("Wallet unavailable.");
+  const target = new URL(base);
+  if (!["http:", "https:"].includes(target.protocol) || target.origin !== base) throw new Error("Invalid game server.");
+  if (!cosmeticIdentity) {
+    const identityPath = path.join(app.getPath("userData"), "cosmetic-identity");
+    try { fs.writeFileSync(identityPath, crypto.randomBytes(32), { flag: "wx", mode: 0o600 }); }
+    catch (e) { if (e.code !== "EEXIST") throw e; }
+    cosmeticIdentity = fs.readFileSync(identityPath);
+  }
+  return crypto.createHmac("sha256", cosmeticIdentity).update(base === local ? "local" : target.origin).digest("hex");
+});
+
 async function createWindow() {
   Menu.setApplicationMenu(null);
-  const win = new BrowserWindow({ width: 1280, height: 720, minWidth: 960, minHeight: 540, backgroundColor: "#160e2c", title: "PokéTactix", autoHideMenuBar: true });
+  const win = new BrowserWindow({ width: 1280, height: 720, minWidth: 960, minHeight: 540, backgroundColor: "#160e2c", title: "PokéTactix", autoHideMenuBar: true, webPreferences: { preload: path.join(bundled, "preload.cjs") } });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   status(win, "Checking for updates…");
   let root = bundled;
   try { root = await resolveRoot(win); } catch (e) { console.log("update failed:", e.message); root = bundled; }
   process.env.AUTOCHESS_ROOT = root; process.env.AUTOCHESS_RUN = "0";
+  process.env.AUTOCHESS_COSMETICS_SAVE ??= path.join(app.getPath("userData"), "cosmetic-wallets.json");
   let ver = ""; try { ver = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8")).version || ""; } catch {}
   try { server = await require(path.join(root, "server.cjs")).startServer(0); } catch (e) { if (root !== bundled) { process.env.AUTOCHESS_ROOT = bundled; server = await require(path.join(bundled, "server.cjs")).startServer(0); } else throw e; }
   win.setTitle("PokéTactix" + (ver ? " · build " + ver : ""));

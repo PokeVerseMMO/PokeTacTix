@@ -15,7 +15,7 @@ function load(userData: string, raw: string) {
   const Module = require("node:module");
   const orig = Module._load;
   Module._load = function (req: string, ...rest: any[]) {
-    if (req === "electron") return { app: { getPath: () => userData, whenReady: () => ({ then() {} }), on() {} }, BrowserWindow: class {}, Menu: {} };
+    if (req === "electron") return { app: { getPath: () => userData, whenReady: () => ({ then() {} }), on() {} }, BrowserWindow: class {}, Menu: {}, ipcMain: { handle() {} } };
     return orig.call(this, req, ...rest);
   };
   process.env.POKETACTIX_RAW = raw;
